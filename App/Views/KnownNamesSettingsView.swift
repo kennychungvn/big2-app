@@ -26,7 +26,10 @@ struct KnownNamesSettingsView: View {
     /// Matches iOS inset-grouped section corners (also Ledger's card radius).
     private let groupedCornerRadius: CGFloat = 10
     private let groupedHorizontalPadding: CGFloat = 20
-    private let editRowHeight: CGFloat = 44
+    /// 2.1 sign-off fix 2: the approved names-delete board uses the natural ~52 pt list
+    /// row (HANDOFF §5a), not the 44 pt tap minimum. Shared by swipe and edit rows.
+    fileprivate static let rowHeight: CGFloat = 52
+    private let editRowHeight: CGFloat = KnownNamesSettingsView.rowHeight
     fileprivate static let deleteRevealWidth: CGFloat = 88
 
     var body: some View {
@@ -45,13 +48,18 @@ struct KnownNamesSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !names.isEmpty {
+                // 2.1 sign-off fix 1: the filled Done (check-in-circle) control takes the
+                // toolbar tint, not foregroundColor, so Ledger showed the app's gold
+                // AccentColor. Tint it with the skin's link colour (Ledger #2F5BFF).
                 EditButton()
                     .foregroundColor(Color(theme.accentLink))
+                    .tint(Color(theme.accentLink))
                     .accessibilityIdentifier("settings.knownNames.edit")
             }
         }
         .toolbarBackground(Color(theme.background), for: .navigationBar)
         .toolbarColorScheme(theme.colorScheme, for: .navigationBar)
+        .tint(Color(theme.accentLink))
         .environment(\.editMode, $editMode)
         .onChange(of: editMode) { mode in
             if mode.isEditing {
@@ -263,7 +271,7 @@ private struct KnownNameSwipeRow: View {
             VStack(spacing: 0) {
                 Text(name)
                     .foregroundColor(Color(theme.text))
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: KnownNamesSettingsView.rowHeight, alignment: .leading)
                     .padding(.horizontal, 16)
 
                 if showSeparator {
@@ -280,7 +288,7 @@ private struct KnownNameSwipeRow: View {
             }
             .gesture(swipeGesture)
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: KnownNamesSettingsView.rowHeight)
         .onChange(of: isOpen) { open in
             if !open && !isDragging {
                 dragOffset = 0
@@ -370,14 +378,14 @@ private struct KnownNameEditRow: View {
                     Image(systemName: "line.3.horizontal")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(Color(theme.secondaryText))
-                        .frame(width: 28, height: 44)
+                        .frame(width: 28, height: KnownNamesSettingsView.rowHeight)
                         .contentShape(Rectangle())
                         .gesture(reorderGesture)
                         .accessibilityHidden(true)
                 }
                 .padding(.leading, 10)
                 .padding(.trailing, isConfirming ? 0 : 12)
-                .frame(minHeight: 44)
+                .frame(minHeight: KnownNamesSettingsView.rowHeight)
 
                 if showSeparator {
                     Color(theme.line)
@@ -400,7 +408,7 @@ private struct KnownNameEditRow: View {
                 .accessibilityIdentifier(isConfirming ? deleteIdentifier : "")
                 .accessibilityHidden(!isConfirming)
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: KnownNamesSettingsView.rowHeight)
         .offset(y: dragOffset)
         .zIndex(isDragging ? 1 : 0)
     }

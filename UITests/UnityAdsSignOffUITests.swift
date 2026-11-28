@@ -23,6 +23,17 @@ final class UnityAdsSignOffUITests: XCTestCase {
     }
 
     override func tearDown() {
+        if let app, app.state == .runningForeground {
+            let probe = app.descendants(matching: .any)["ads.diagnostics"].firstMatch
+            if probe.exists {
+                let text = probe.label
+                print("ADS_DIAGNOSTICS[\(name)]: \(text)")
+                let attachment = XCTAttachment(string: text)
+                attachment.name = "ads-diagnostics"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+        }
         app?.terminate()
         super.tearDown()
     }
@@ -93,6 +104,7 @@ final class UnityAdsSignOffUITests: XCTestCase {
         snap("\(prefix)-V21-UNITY-interstitial-test-ad-a")
         RunLoop.current.run(until: Date().addingTimeInterval(8))
         snap("\(prefix)-V21-UNITY-interstitial-test-ad-b")
+        print("ADS_DIAGNOSTICS[after-interstitial]: \(app.descendants(matching: .any)["ads.diagnostics"].firstMatch.label)")
         XCTAssertTrue(filled, "Unity test banner never filled on home (see stills)")
     }
 

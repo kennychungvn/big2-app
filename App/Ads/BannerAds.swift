@@ -107,6 +107,7 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
         guard prepared, !didRequestLoad, !keyboardVisible, !nameEntryVisible else { return }
         didRequestLoad = true
         isLoadInFlight = true
+        AdsDiagnostics.log("Banner load requested")
         let configuration = UADSBannerLoadConfigurationBuilder(
             placementId: AdConfig.bannerPlacementID,
             bannerSize: AdConfig.bannerSize,
@@ -117,7 +118,7 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
                 guard let self else { return }
                 self.isLoadInFlight = false
                 if let error {
-                    NSLog("[Ads] Banner failed to load (%ld): %@", error.code, error.message)
+                    AdsDiagnostics.log("Banner failed to load (\(error.code)): \(error.message)")
                     self.hasAd = false
                     // Keep the suit placeholder; do not start another request.
                     return
@@ -143,7 +144,7 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
             view.widthAnchor.constraint(equalToConstant: AdConfig.bannerSize.width),
             view.heightAnchor.constraint(equalToConstant: AdConfig.bannerSize.height),
         ])
-        NSLog("[Ads] Banner received ad")
+        AdsDiagnostics.log("Banner received ad")
         hasAd = true
         // Do not reveal a freshly filled web view under a rising keyboard.
         if !keyboardVisible {
@@ -203,7 +204,7 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
         ])
         overlayWindow = window
         applyOverlayVisibility()
-        NSLog("[Ads] Banner overlay window installed")
+        AdsDiagnostics.log("Banner overlay window installed")
     }
 
     private func observeKeyboard() {
@@ -241,7 +242,7 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
     nonisolated func bannerDidClick(_ banner: UADSBannerAd) {}
 
     nonisolated func bannerDidFailShow(_ banner: UADSBannerAd, error: UnityAdsError) {
-        NSLog("[Ads] Banner failed to show (%ld): %@", error.code, error.message)
+        AdsDiagnostics.log("Banner failed to show (\(error.code)): \(error.message)")
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.hasAd = false

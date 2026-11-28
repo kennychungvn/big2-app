@@ -35,6 +35,7 @@ final class AdsRuntime: ObservableObject {
     func start() async {
         guard !started, !AdConfig.usesStubAds else { return }
         started = true
+        AdsDiagnostics.log("start")
 
         // Resolve TestFlight vs App Store first, so test mode is known before initialize.
         // Debug / simulator resolve instantly.
@@ -50,17 +51,18 @@ final class AdsRuntime: ObservableObject {
             await storeResolution
         }
 
+        AdsDiagnostics.log("selection=\(AdConfig.selection)")
         guard AdConfig.selection != .undetermined else {
-            NSLog("[Ads] Install source could not be determined; not requesting ads this launch.")
+            AdsDiagnostics.log("Install source could not be determined; not requesting ads this launch.")
             return
         }
         let gameID = AdConfig.gameID
         guard !gameID.isEmpty else {
-            NSLog("[Ads] UnityGameID missing from Info.plist; no ads.")
+            AdsDiagnostics.log("UnityGameID missing from Info.plist; no ads.")
             return
         }
         let testMode = AdConfig.isUsingTestAds
-        NSLog("[Ads] Initializing Unity Ads game %@ (testMode=%@)", gameID, testMode ? "true" : "false")
+        AdsDiagnostics.log("Initializing Unity Ads \(UnityAds.getVersion()) game \(gameID) testMode=\(testMode) supported=\(UnityAds.isSupported())")
         guard await Self.initializeUnity(gameID: gameID, testMode: testMode) else { return }
         SharedBannerController.shared.prepare()
         isReady = true
@@ -79,10 +81,10 @@ final class AdsRuntime: ObservableObject {
         return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             UnityAds.initialize(configuration) { error in
                 if let error {
-                    NSLog("[Ads] Unity Ads initialization failed (%ld): %@", error.code, error.message)
+                    AdsDiagnostics.log("Unity Ads initialization failed (\(error.code)): \(error.message)")
                     continuation.resume(returning: false)
                 } else {
-                    NSLog("[Ads] Unity Ads initialized")
+                    AdsDiagnostics.log("Unity Ads initialized")
                     continuation.resume(returning: true)
                 }
             }

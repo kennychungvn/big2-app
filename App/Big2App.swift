@@ -115,6 +115,11 @@ struct SkinnedRoot: View {
                     HangDetectorReportAnchor()
                 }
             }
+            .overlay(alignment: .topTrailing) {
+                if UITestSupport.isActive {
+                    AdsDiagnosticsAnchor()
+                }
+            }
     }
 }
 

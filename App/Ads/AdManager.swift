@@ -35,16 +35,18 @@ final class UnityAdManager: NSObject, AdManaging, UADSInterstitialShowDelegate {
             return
         }
         isLoading = true
+        AdsDiagnostics.log("Interstitial load requested")
         let configuration = UADSLoadConfigurationBuilder(placementId: AdConfig.interstitialPlacementID).build()
         UADSInterstitialAd.load(configuration) { [weak self] ad, error in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.isLoading = false
                 if let error {
-                    NSLog("[Ads] Interstitial failed to load (%ld): %@", error.code, error.message)
+                    AdsDiagnostics.log("Interstitial failed to load (\(error.code)): \(error.message)")
                     return
                 }
                 guard let ad, !self.adsRemoved else { return }
+                AdsDiagnostics.log("Interstitial loaded")
                 ad.onAdExpired = { [weak self] _ in
                     Task { @MainActor [weak self] in
                         // An expired ad cannot be shown; drop it and load a fresh one.
@@ -66,6 +68,7 @@ final class UnityAdManager: NSObject, AdManaging, UADSInterstitialShowDelegate {
             return false
         }
         interstitial = nil
+        AdsDiagnostics.log("Interstitial show")
         let configuration = UADSShowConfigurationBuilder()
             .with(viewController: presenter)
             .build()
@@ -88,7 +91,7 @@ final class UnityAdManager: NSObject, AdManaging, UADSInterstitialShowDelegate {
     }
 
     nonisolated func showDidFail(_ unityAd: UADSInterstitialAd, error: UnityAdsError) {
-        NSLog("[Ads] Interstitial failed to show (%ld): %@", error.code, error.message)
+        AdsDiagnostics.log("Interstitial failed to show (\(error.code)): \(error.message)")
         Task { @MainActor [weak self] in self?.finishPresentation() }
     }
 

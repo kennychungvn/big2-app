@@ -87,3 +87,40 @@ struct InterstitialStubView: View {
         }
     }
 }
+
+/// `[Ads]` log lines. Always NSLog'd; under `-uiTesting` the last lines are also exposed on a
+/// hidden 1 pt element (`ads.diagnostics`) so UI tests can attach them to the result bundle
+/// (the app's own console is not in the xcodebuild log).
+@MainActor
+final class AdsDiagnostics: ObservableObject {
+    static let shared = AdsDiagnostics()
+    @Published private(set) var text = "start"
+    private var lines: [String] = []
+
+    nonisolated static func log(_ message: String) {
+        NSLog("[Ads] %@", message)
+        Task { @MainActor in shared.append(message) }
+    }
+
+    private func append(_ message: String) {
+        guard UITestSupport.isActive else { return }
+        lines.append(message)
+        if lines.count > 30 { lines.removeFirst(lines.count - 30) }
+        text = lines.joined(separator: " | ")
+    }
+}
+
+/// Hidden probe for `AdsDiagnostics` (UI tests only).
+struct AdsDiagnosticsAnchor: View {
+    @ObservedObject private var diagnostics = AdsDiagnostics.shared
+
+    var body: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .accessibilityElement()
+            .accessibilityIdentifier("ads.diagnostics")
+            .accessibilityLabel(diagnostics.text)
+            .accessibilityValue(diagnostics.text)
+            .allowsHitTesting(false)
+    }
+}

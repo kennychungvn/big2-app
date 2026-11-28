@@ -5,7 +5,7 @@ import AppCore
 
 /// Every Unity Ads identifier the app uses. The Game ID is per app and read from Info.plist
 /// (`UnityGameID`: HK 鋤大D計分 800457965, TW 大老二計分 800457968), so each target keeps its
-/// own value without `#if`. Placement IDs are Unity's defaults (`UnityAdsPlacements`).
+/// own value without `#if`. Placement IDs default to `UnityAdsPlacements` (Automatic_*).
 ///
 /// Unity `testMode` is on everywhere except a verified App Store install: Debug, simulator,
 /// dev / Ad Hoc and TestFlight builds only ever get Unity test ads (no revenue, safe to tap).
@@ -16,9 +16,9 @@ enum AdConfig {
     }
 
     /// Placement (Ad Unit) IDs from the Unity Monetization dashboard. Per app in Info.plist
-    /// (`UnityBannerPlacementID`, `UnityInterstitialPlacementID`); Unity's defaults otherwise.
-    /// The first CI run with the defaults got 52102 "Placement not found" for both apps, so
-    /// these must be set to the dashboard's real Ad Unit IDs before ads can fill.
+    /// (`UnityBannerPlacementID`, `UnityInterstitialPlacementID`); `UnityAdsPlacements` otherwise.
+    /// CI run 46184771452 used `Banner_iOS` / `Interstitial_iOS` and got 52102 "Placement not
+    /// found": the dashboard's Ad Units are `Automatic_Banner` / `Automatic_Interstitial`.
     static var bannerPlacementID: String {
         infoString("UnityBannerPlacementID") ?? UnityAdsPlacements.banner
     }

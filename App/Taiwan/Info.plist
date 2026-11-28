@@ -27,6 +27,10 @@
 	<!-- Unity Ads Game ID (iOS) for 大老二計分. Placement ids: App/Ads/AdConfig.swift. -->
 	<key>UnityGameID</key>
 	<string>800457968</string>
+	<key>UnityBannerPlacementID</key>
+	<string>Automatic_Banner</string>
+	<key>UnityInterstitialPlacementID</key>
+	<string>Automatic_Interstitial</string>
 	<!-- IAP product id. TODO: create this non-consumable in App Store Connect. -->
 	<key>RemoveAdsProductID</key>
 	<string>com.kenny.dalaoer.removeads</string>

@@ -2,7 +2,7 @@ import UIKit
 import UnityAds
 import AppCore
 
-/// Production interstitials: Unity Ads `UADSInterstitialAd` on the `Interstitial_iOS`
+/// Production interstitials: Unity Ads `UADSInterstitialAd` on the `Automatic_Interstitial`
 /// placement (skippable video / display interstitial), never rewarded.
 ///
 /// When to show one (before rounds 6 / 11 / 16…, on entering 完場, ≥ 3 min apart, never after

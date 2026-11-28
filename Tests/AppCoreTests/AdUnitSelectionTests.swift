@@ -3,9 +3,9 @@ import XCTest
 
 final class AdUnitSelectionTests: XCTestCase {
     func testUnityDefaultPlacementIDs() {
-        // Unity's default iOS placements for a new project.
-        XCTAssertEqual(UnityAdsPlacements.banner, "Banner_iOS")
-        XCTAssertEqual(UnityAdsPlacements.interstitial, "Interstitial_iOS")
+        // Ad Units Unity's dashboard created for both games (Automatic_*).
+        XCTAssertEqual(UnityAdsPlacements.banner, "Automatic_Banner")
+        XCTAssertEqual(UnityAdsPlacements.interstitial, "Automatic_Interstitial")
     }
 
     func testOnlyProductionTurnsTestModeOff() {

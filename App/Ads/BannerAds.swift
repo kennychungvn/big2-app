@@ -5,7 +5,7 @@ import AppCore
 
 // MARK: - Real Unity Ads banner
 
-/// Unity Ads standard 320×50 banner (`UADSBannerAd`, placement `Banner_iOS`), centred in the
+/// Unity Ads standard 320×50 banner (`UADSBannerAd`, placement `Automatic_Banner`), centred in the
 /// full-width 60 pt band. Loads only after `AdsRuntime` finished ATT + `UnityAds.initialize`.
 /// The slot ALWAYS reserves the band's height while ads are on (from the first frame, before
 /// the first ad), so nothing above it jumps when an ad arrives. Until an ad is in, the slot

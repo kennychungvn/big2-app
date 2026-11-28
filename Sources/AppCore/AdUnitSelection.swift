@@ -2,11 +2,13 @@ import Foundation
 
 /// Unity Ads identifiers that are the same for both apps.
 /// Game IDs are per app and live in each Info.plist (`UnityGameID`).
-/// Placement IDs are Unity's defaults for a new iOS project (`Banner_iOS`, `Interstitial_iOS`);
-/// confirm them on the Unity Monetization dashboard (Ad Units) before an App Store release.
+/// Placement IDs are the Ad Units Unity's current dashboard creates for every new project
+/// (`Automatic_Banner`, `Automatic_Interstitial`), confirmed for both games 800457965 and
+/// 800457968 from Unity's publisher configuration on 2026-11-29. The older
+/// `Banner_iOS` / `Interstitial_iOS` names return 52102 "Placement not found".
 public enum UnityAdsPlacements: Sendable {
-    public static let banner = "Banner_iOS"
-    public static let interstitial = "Interstitial_iOS"
+    public static let banner = "Automatic_Banner"
+    public static let interstitial = "Automatic_Interstitial"
 }
 
 /// `AppTransaction.environment` (or the equivalent StoreKit value) when it has been read.

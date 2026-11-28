@@ -49,17 +49,17 @@ struct KnownNamesSettingsView: View {
         .toolbar {
             if !names.isEmpty {
                 // 2.1 sign-off fix 1: the filled Done (check-in-circle) control takes the
-                // toolbar tint, not foregroundColor, so Ledger showed the app's gold
-                // AccentColor. Tint it with the skin's link colour (Ledger #2F5BFF).
+                // tint, not foregroundColor, so Ledger showed the app's gold AccentColor.
+                // Tint with the skin's highlight: Ledger #2F5BFF, Classic gold #F5C542
+                // (Classic was already correct). The 編輯 label keeps accentLink.
                 EditButton()
                     .foregroundColor(Color(theme.accentLink))
-                    .tint(Color(theme.accentLink))
+                    .tint(Color(theme.hi))
                     .accessibilityIdentifier("settings.knownNames.edit")
             }
         }
         .toolbarBackground(Color(theme.background), for: .navigationBar)
         .toolbarColorScheme(theme.colorScheme, for: .navigationBar)
-        .tint(Color(theme.accentLink))
         .environment(\.editMode, $editMode)
         .onChange(of: editMode) { mode in
             if mode.isEditing {

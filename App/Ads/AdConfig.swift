@@ -15,8 +15,23 @@ enum AdConfig {
         (Bundle.main.object(forInfoDictionaryKey: "UnityGameID") as? String) ?? ""
     }
 
-    static let bannerPlacementID = UnityAdsPlacements.banner
-    static let interstitialPlacementID = UnityAdsPlacements.interstitial
+    /// Placement (Ad Unit) IDs from the Unity Monetization dashboard. Per app in Info.plist
+    /// (`UnityBannerPlacementID`, `UnityInterstitialPlacementID`); Unity's defaults otherwise.
+    /// The first CI run with the defaults got 52102 "Placement not found" for both apps, so
+    /// these must be set to the dashboard's real Ad Unit IDs before ads can fill.
+    static var bannerPlacementID: String {
+        infoString("UnityBannerPlacementID") ?? UnityAdsPlacements.banner
+    }
+
+    static var interstitialPlacementID: String {
+        infoString("UnityInterstitialPlacementID") ?? UnityAdsPlacements.interstitial
+    }
+
+    private static func infoString(_ key: String) -> String? {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String,
+              !value.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return value
+    }
 
     /// Unity's standard banner size; the reserved slot is 60 pt (50 pt ad + 5 pt padding).
     static let bannerSize = CGSize(width: 320, height: 50)

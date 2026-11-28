@@ -62,7 +62,7 @@ final class AdsRuntime: ObservableObject {
             return
         }
         let testMode = AdConfig.isUsingTestAds
-        AdsDiagnostics.log("Initializing Unity Ads \(UnityAds.getVersion()) game \(gameID) testMode=\(testMode) supported=\(UnityAds.isSupported())")
+        AdsDiagnostics.log("Initializing Unity Ads \(UnityAds.getVersion()) game \(gameID) testMode=\(testMode) supported=\(UnityAds.isSupported()) banner=\(AdConfig.bannerPlacementID) interstitial=\(AdConfig.interstitialPlacementID)")
         guard await Self.initializeUnity(gameID: gameID, testMode: testMode) else { return }
         SharedBannerController.shared.prepare()
         isReady = true

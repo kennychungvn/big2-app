@@ -20,7 +20,7 @@ struct Big2App: App {
                 .environmentObject(viewModel)
                 .environment(\.locale, viewModel.region.locale)
                 .task {
-                    // UMP consent → ATT → MobileAds.start. Skipped once ads are removed and
+                    // ATT → UnityAds.initialize. Skipped once ads are removed and
                     // under -uiTestAds (UI tests keep the placeholder banner / stub interstitial).
                     guard !viewModel.model.data.adsRemoved else { return }
                     await AdsRuntime.shared.start()
@@ -55,7 +55,7 @@ struct Big2App: App {
         let fileURL = support.appendingPathComponent("app-data.json")
         let ads: AdManaging = AdConfig.usesStubAds
             ? UITestInterstitialAdManager() as AdManaging
-            : AdMobAdManager() as AdManaging
+            : UnityAdManager() as AdManaging
         if UITestSupport.isActive {
             try? FileManager.default.removeItem(at: fileURL)
             ScoreConversion.clearPersistedMultiplier()

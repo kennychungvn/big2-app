@@ -1,49 +1,38 @@
 import SwiftUI
 import UIKit
-import GoogleMobileAds
+import UnityAds
 import AppCore
 
-// MARK: - Real AdMob banner
+// MARK: - Real Unity Ads banner
 
-/// Google standard anchored adaptive banner (`BannerView`) for the full screen width,
-/// about 50–62 pt tall on iPhone. Loads only after `AdsRuntime` finished UMP consent + ATT.
-/// v1.1: the slot ALWAYS reserves the banner's height while ads are on (from the first
-/// frame, before consent or the first ad), so nothing above it jumps when an ad arrives.
-/// Until an ad is in, the slot shows a subtle placeholder (card colour + faint app icon
-/// and name); a received ad fades in over 0.25 s. A failed refresh fades back to the
-/// placeholder, never collapses.
-/// The slot is exactly the ad size and clips, so the ad never overflows onto bottom buttons.
+/// Unity Ads standard 320×50 banner (`UADSBannerAd`, placement `Banner_iOS`), centred in the
+/// full-width 60 pt band. Loads only after `AdsRuntime` finished ATT + `UnityAds.initialize`.
+/// The slot ALWAYS reserves the band's height while ads are on (from the first frame, before
+/// the first ad), so nothing above it jumps when an ad arrives. Until an ad is in, the slot
+/// shows the static suit placeholder. A failed load keeps the placeholder, never collapses.
+/// The slot clips, so the ad never overflows onto bottom buttons.
 /// With 移除廣告 bought, `BannerSlot` collapses the 60pt band (220 ms when motion is on).
 
-/// Standard anchored adaptive size for the current (portrait-only) orientation at full
-/// width. Not the "large" anchored variant: that one is far taller (a quarter of the
-/// screen on build 41) and hid the sheets' bottom buttons.
-func anchoredAdaptiveBannerSize() -> AdSize {
-    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-    let width = scenes.first?.screen.bounds.width ?? 375
-    return currentOrientationAnchoredAdaptiveBanner(width: width)
-}
-
-/// One long-lived `BannerView`, created and loaded once after `MobileAds.shared.start()`.
-/// It lives in a small overlay `UIWindow` pinned to the bottom of the screen, so
-/// presenting 新開一場 never re-parents the view and never starts a second WKWebView.
-/// Re-parenting a filled banner onto that sheet still stalled the main thread for 9 s
-/// while typing (run 44892572340); a second BannerView+load() stalled 7.8 s
-/// (44890158068); moving it mid-load stalled 13.8 s. Each screen still reserves a
-/// 60 pt slot with the suit placeholder until an ad is in; the overlay sits on top
-/// and is hidden on load failure, no-fill, 移除廣告, or an interstitial. Autoload stays off.
+/// One long-lived banner, loaded once after `UnityAds.initialize`. It lives in a small
+/// overlay `UIWindow` pinned to the bottom of the screen, so presenting 新開一場 never
+/// re-parents the ad view and never starts a second web view (the 2.0 hang fixes: a
+/// re-parented or second banner stalled the main thread while typing). Each screen still
+/// reserves a 60 pt slot with the suit placeholder until an ad is in; the overlay sits on
+/// top and is hidden on load failure, no-fill, 移除廣告, an interstitial, or the keyboard.
 @MainActor
-final class SharedBannerController: NSObject, ObservableObject, BannerViewDelegate {
+final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDelegate {
     static let shared = SharedBannerController()
 
-    /// `true` once an ad is received, `false` after a failed load / refresh.
+    /// `true` once an ad is received, `false` after a failed load.
     @Published private(set) var hasAd = false
 
-    private var banner: BannerView?
+    private var bannerAd: UADSBannerAd?
+    /// Holds the ad view inside the overlay window (320×50, centred).
+    private let container = UIView()
+    private var prepared = false
     private var didRequestLoad = false
     private var isLoadInFlight = false
     private var keyboardVisible = false
-    private var adSize: AdSize?
     private var keyboardObservers: [NSObjectProtocol] = []
     private var overlayWindow: UIWindow?
     private var overlayHidden = false
@@ -57,23 +46,15 @@ final class SharedBannerController: NSObject, ObservableObject, BannerViewDelega
         super.init()
     }
 
-    /// Call once `MobileAds.shared.start()` has completed. No-op under `-uiTesting`
+    /// Call once `UnityAds.initialize` has completed. No-op under `-uiTesting`
     /// unless `-uiTestLiveBanner` is also set, so regular UI tests keep the static
     /// placeholder (824a377).
     func prepare() {
         guard UITestSupport.showsLiveBanner else { return }
-        guard banner == nil else { return }
-        let size = anchoredAdaptiveBannerSize()
-        adSize = size
-        let banner = BannerView(adSize: size)
-        banner.adUnitID = AdConfig.bannerUnitID
-        banner.delegate = self
-        banner.isAutoloadEnabled = false
-        // Must stay visible in the window. A hidden BannerView never fills
-        // (hang test run 44894994224: SHEET_BANNER_STATE=placeholder, no ad
-        // on the 新開一場 screenshot, and a 3 s stall while the request hung).
-        banner.alpha = 1
-        self.banner = banner
+        guard !prepared else { return }
+        prepared = true
+        container.backgroundColor = .clear
+        container.clipsToBounds = true
         observeKeyboard()
         installOverlayIfNeeded()
         requestLoadIfAllowed()
@@ -89,15 +70,13 @@ final class SharedBannerController: NSObject, ObservableObject, BannerViewDelega
         applyOverlayVisibility()
     }
 
-    /// Defer the first `load()` while the keyboard is up, and keep
-    /// `isAutoloadEnabled` off so the SDK does not start a new request mid-typing.
+    /// Defer the first load while the keyboard is up so no ad request starts mid-typing.
     /// The overlay window is also hidden while the keyboard is visible: the
-    /// banner sits under the keyboard anyway, and laying out its WKWebView
+    /// banner sits under the keyboard anyway, and laying out its web view
     /// as the keyboard comes up is what stalled DaLaoEr for 25 s on first
     /// name-field focus (run 44897372915, maxEditingMs=25355).
     func setKeyboardVisible(_ visible: Bool) {
         keyboardVisible = visible
-        banner?.isAutoloadEnabled = false
         if !visible {
             installOverlayIfNeeded()
             applyOverlayVisibility()
@@ -115,7 +94,6 @@ final class SharedBannerController: NSObject, ObservableObject, BannerViewDelega
     /// After dismissal the overlay returns and a pending first load may start.
     func setNameEntryVisible(_ visible: Bool) {
         nameEntryVisible = visible
-        banner?.isAutoloadEnabled = false
         if !visible {
             installOverlayIfNeeded()
             applyOverlayVisibility()
@@ -126,18 +104,68 @@ final class SharedBannerController: NSObject, ObservableObject, BannerViewDelega
     }
 
     func requestLoadIfAllowed() {
-        guard let banner, !didRequestLoad, !keyboardVisible, !nameEntryVisible else { return }
+        guard prepared, !didRequestLoad, !keyboardVisible, !nameEntryVisible else { return }
         didRequestLoad = true
         isLoadInFlight = true
-        banner.rootViewController = overlayWindow?.rootViewController ?? AdsRuntime.topViewController() ?? banner.rootViewController
-        banner.load(AdsRuntime.shared.makeRequest())
+        let configuration = UADSBannerLoadConfigurationBuilder(
+            placementId: AdConfig.bannerPlacementID,
+            bannerSize: AdConfig.bannerSize,
+            delegate: self
+        ).build()
+        UADSBannerAd.load(configuration) { [weak self] ad, error in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isLoadInFlight = false
+                if let error {
+                    NSLog("[Ads] Banner failed to load (%ld): %@", error.code, error.message)
+                    self.hasAd = false
+                    // Keep the suit placeholder; do not start another request.
+                    return
+                }
+                guard let ad else { return }
+                self.attach(ad)
+            }
+        }
+    }
+
+    private func attach(_ ad: UADSBannerAd) {
+        bannerAd?.view.removeFromSuperview()
+        bannerAd = ad
+        ad.onAdExpired = { [weak self] _ in
+            Task { @MainActor [weak self] in self?.bannerExpired() }
+        }
+        let view = ad.view
+        view.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            view.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            view.widthAnchor.constraint(equalToConstant: AdConfig.bannerSize.width),
+            view.heightAnchor.constraint(equalToConstant: AdConfig.bannerSize.height),
+        ])
+        NSLog("[Ads] Banner received ad")
+        hasAd = true
+        // Do not reveal a freshly filled web view under a rising keyboard.
+        if !keyboardVisible {
+            installOverlayIfNeeded()
+        }
+        applyOverlayVisibility()
+    }
+
+    /// An expired banner is removed and replaced once (when typing is not in progress).
+    private func bannerExpired() {
+        bannerAd?.view.removeFromSuperview()
+        bannerAd = nil
+        hasAd = false
+        applyOverlayVisibility()
+        didRequestLoad = false
+        requestLoadIfAllowed()
     }
 
     /// Hide the overlay for 移除廣告 / interstitials, while the keyboard is up,
     /// or while the name-entry sheet is up and there is not yet a filled ad.
-    /// Never sets `banner.isHidden` — a hidden BannerView may never fill.
     private var shouldHideOverlay: Bool {
-        overlayHidden || keyboardVisible || (nameEntryVisible && !hasAd)
+        overlayHidden || keyboardVisible || !hasAd
     }
 
     private func applyOverlayVisibility() {
@@ -145,7 +173,7 @@ final class SharedBannerController: NSObject, ObservableObject, BannerViewDelega
     }
 
     private func installOverlayIfNeeded() {
-        guard UITestSupport.showsLiveBanner, let banner else { return }
+        guard UITestSupport.showsLiveBanner, prepared else { return }
         if overlayWindow != nil {
             applyOverlayVisibility()
             return
@@ -165,14 +193,13 @@ final class SharedBannerController: NSObject, ObservableObject, BannerViewDelega
         let host = UIViewController()
         host.view.backgroundColor = .clear
         window.rootViewController = host
-        banner.translatesAutoresizingMaskIntoConstraints = false
-        banner.rootViewController = host
-        host.view.addSubview(banner)
+        container.translatesAutoresizingMaskIntoConstraints = false
+        host.view.addSubview(container)
         NSLayoutConstraint.activate([
-            banner.leadingAnchor.constraint(equalTo: host.view.leadingAnchor),
-            banner.trailingAnchor.constraint(equalTo: host.view.trailingAnchor),
-            banner.topAnchor.constraint(equalTo: host.view.topAnchor, constant: Self.verticalPadding),
-            banner.heightAnchor.constraint(equalToConstant: Self.slotHeight - Self.verticalPadding * 2),
+            container.leadingAnchor.constraint(equalTo: host.view.leadingAnchor),
+            container.trailingAnchor.constraint(equalTo: host.view.trailingAnchor),
+            container.topAnchor.constraint(equalTo: host.view.topAnchor, constant: Self.verticalPadding),
+            container.heightAnchor.constraint(equalToConstant: Self.slotHeight - Self.verticalPadding * 2),
         ])
         overlayWindow = window
         applyOverlayVisibility()
@@ -207,37 +234,25 @@ final class SharedBannerController: NSObject, ObservableObject, BannerViewDelega
         return scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
     }
 
-    nonisolated func bannerViewDidReceiveAd(_ bannerView: BannerView) {
-        NSLog("[Ads] Banner received ad")
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.isLoadInFlight = false
-            self.hasAd = true
-            self.banner?.alpha = 1
-            self.banner?.isHidden = false
-            // Do not reveal a freshly filled WKWebView under a rising keyboard.
-            if !self.keyboardVisible {
-                self.installOverlayIfNeeded()
-            }
-            self.applyOverlayVisibility()
-        }
-    }
+    // MARK: UADSBannerAdDelegate
 
-    nonisolated func bannerView(_ bannerView: BannerView, didFailToReceiveAdWithError error: Error) {
-        NSLog("[Ads] Banner failed to load: \(error.localizedDescription)")
+    nonisolated func bannerImpression(_ banner: UADSBannerAd) {}
+
+    nonisolated func bannerDidClick(_ banner: UADSBannerAd) {}
+
+    nonisolated func bannerDidFailShow(_ banner: UADSBannerAd, error: UnityAdsError) {
+        NSLog("[Ads] Banner failed to show (%ld): %@", error.code, error.message)
         Task { @MainActor [weak self] in
             guard let self else { return }
-            self.isLoadInFlight = false
             self.hasAd = false
-            // Keep the suit placeholder; do not start another request.
-            self.banner?.alpha = 0
+            self.applyOverlayVisibility()
         }
     }
 }
 
 /// Which 60 pt slot this screen should reserve. Visual layout is the same
 /// for all cases: reserved height, suit placeholder until an ad is in.
-/// The live `BannerView` is not hosted in the slot; it lives in the overlay window.
+/// The live Unity banner is not hosted in the slot; it lives in the overlay window.
 enum BannerSlotKind {
     /// Suit placeholder only.
     case placeholder
@@ -247,16 +262,15 @@ enum BannerSlotKind {
     case sheet
 }
 
-struct AdMobBannerSlotView: View {
+struct LiveBannerSlotView: View {
     var kind: BannerSlotKind = .shared
     @ObservedObject private var sharedBanner = SharedBannerController.shared
 
     // Build 79 hang fix: back to the 1.0.2 slot (which never froze on device): a static
     // placeholder under the ad, one opacity fade when an ad arrives. No loading shimmer,
-    // no per-state animations. The live BannerView is in the overlay window, not here,
-    // so opening a sheet never re-parents a WKWebView.
+    // no per-state animations. The live banner is in the overlay window, not here,
+    // so opening a sheet never re-parents its web view.
     var body: some View {
-        let adSize = anchoredAdaptiveBannerSize()
         ZStack {
             BannerSlotBackground()
             if kind == .sheet || kind == .shared {
@@ -270,7 +284,7 @@ struct AdMobBannerSlotView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: adSize.size.height, alignment: .top)
+        .frame(height: AdConfig.bannerSize.height, alignment: .top)
         .clipped()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("banner")
@@ -358,15 +372,15 @@ struct BannerAdContainer: View {
         } else if AdConfig.usesStubAds {
             BannerPlaceholderView()
         } else {
-            AdMobBannerSlotView(kind: kind)
+            LiveBannerSlotView(kind: kind)
         }
     }
 }
 
 /// The bottom banner band every screen shows, including sheets and full-screen covers.
 /// Sheets cover the root slot, so each still reserves the 60pt band. The live
-/// `BannerView` lives in a window-level overlay aligned with that band, so opening
-/// 新開一場 never re-parents a WKWebView and never starts a second ad request.
+/// banner lives in a window-level overlay aligned with that band, so opening
+/// 新開一場 never re-parents a web view and never starts a second ad request.
 /// Hidden while an interstitial is showing (instant). After 移除廣告,
 /// the 60pt band collapses to 0 over 220 ms when 動畫效果 is on and Reduce Motion
 /// is off; otherwise it collapses instantly.

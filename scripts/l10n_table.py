@@ -155,6 +155,6 @@ TW = {
 HK = {k: k.split("|", 1)[0] for k in TW if "|" in k}
 
 INFO_PLIST = {
-    "zh-Hant-HK": {"CFBundleDisplayName": "鋤大D計分", "NSUserTrackingUsageDescription": "本 App 會使用此識別碼為您提供更相關的廣告。即使選擇不允許，您仍可正常使用所有計分功能，只會看到一般（非個人化）廣告；您亦可隨時在「設定」中更改。"},
-    "zh-Hant-TW": {"CFBundleDisplayName": "大老二記分", "NSUserTrackingUsageDescription": "本 App 會使用此識別碼為您提供更相關的廣告。即使選擇不允許，您仍可正常使用所有計分功能，只會看到一般（非個人化）廣告；您亦可隨時在「設定」中更改。"},
+    "zh-Hant-HK": {"CFBundleDisplayName": "鋤大D計分", "NSUserTrackingUsageDescription": "本 App 會使用此識別碼為您提供更相關的廣告。選擇「不允許」不會影響任何計分功能。"},
+    "zh-Hant-TW": {"CFBundleDisplayName": "大老二記分", "NSUserTrackingUsageDescription": "此 App 會使用此識別碼提供與您更相關的廣告。選擇「不允許」不會影響任何計分功能。"},
 }

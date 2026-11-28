@@ -5,7 +5,7 @@ import AppCore
 /// Launch switches used by the XCUITest target (`Big2UITests`). None of them are set in normal use.
 ///
 /// - `-uiTesting`: start from empty data and use the stub store so 移除廣告 works without StoreKit.
-/// - `-uiTestAds` (`AdConfig.usesStubAds`): no Google Mobile Ads / UMP / ATT at all; the
+/// - `-uiTestAds` (`AdConfig.usesStubAds`): no Unity Ads SDK / ATT at all; the
 ///   placeholder banner (`banner`) and the dismissible stand-in interstitial below are used.
 enum UITestSupport {
     static var isActive: Bool {
@@ -26,14 +26,14 @@ enum UITestSupport {
     }
 
     /// Regular `-uiTesting` keeps the static placeholder so XCUITest idle is not held
-    /// by a demo WKWebView. `-uiTestLiveBanner` mounts the real `BannerView` so the
+    /// by a test-ad web view. `-uiTestLiveBanner` mounts the real Unity banner so the
     /// hang probe can measure main-thread stalls with a filled live banner.
     static var showsLiveBanner: Bool {
         !isActive || ProcessInfo.processInfo.arguments.contains("-uiTestLiveBanner")
     }
 }
 
-/// Full-screen stand-in for an AdMob interstitial so UI tests can see and close it.
+/// Full-screen stand-in for a Unity Ads interstitial so UI tests can see and close it.
 @MainActor
 final class UITestInterstitialAdManager: AdManaging {
     var adsRemoved: Bool = false

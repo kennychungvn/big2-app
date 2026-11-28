@@ -1,36 +1,25 @@
 import Foundation
+import CoreGraphics
 import StoreKit
 import AppCore
 
-/// Every AdMob identifier the app uses lives here (plus `GADApplicationIdentifier` in
-/// App/Info.plist and App/Taiwan/Info.plist, which the SDK reads directly).
-/// HK (鋤大D計分) and TW (大老二計分, `TAIWAN`) are separate AdMob apps with their own units.
+/// Every Unity Ads identifier the app uses. The Game ID is per app and read from Info.plist
+/// (`UnityGameID`: HK 鋤大D計分 800457965, TW 大老二計分 800457968), so each target keeps its
+/// own value without `#if`. Placement IDs are Unity's defaults (`UnityAdsPlacements`).
 ///
-/// Production units are used only on a verified App Store install. Debug, simulator,
-/// dev / Ad Hoc, and TestFlight installs use Google's official demo units
-/// (https://developers.google.com/admob/ios/test-ads). The Info.plist app id stays
-/// the real one; the SDK requires it, and demo units work under it.
+/// Unity `testMode` is on everywhere except a verified App Store install: Debug, simulator,
+/// dev / Ad Hoc and TestFlight builds only ever get Unity test ads (no revenue, safe to tap).
 enum AdConfig {
-    // MARK: Real ids (AdMob publisher pub-3610638329659252)
+    /// Unity Ads Game ID for this app (Info.plist `UnityGameID`).
+    static var gameID: String {
+        (Bundle.main.object(forInfoDictionaryKey: "UnityGameID") as? String) ?? ""
+    }
 
-    #if TAIWAN
-    // 大老二計分 (com.kenny.dalaoer)
-    static let releaseAppID = "ca-app-pub-3610638329659252~6972663415"
-    static let releaseBannerUnitID = "ca-app-pub-3610638329659252/5512689191"
-    static let releaseInterstitialUnitID = "ca-app-pub-3610638329659252/4199607523"
-    #else
-    // 鋤大D計分 (com.kenny.daidee)
-    static let releaseAppID = "ca-app-pub-3610638329659252~9118674558"
-    static let releaseBannerUnitID = "ca-app-pub-3610638329659252/6728314939"
-    static let releaseInterstitialUnitID = "ca-app-pub-3610638329659252/4651835990"
-    #endif
+    static let bannerPlacementID = UnityAdsPlacements.banner
+    static let interstitialPlacementID = UnityAdsPlacements.interstitial
 
-    // MARK: Google's official demo ids
-
-    /// The app serves anchored adaptive banners, so this is `DemoAdUnits.adaptiveBanner`
-    /// (`…/2435281174`), not the fixed-size banner id (`…/2934735716`).
-    static let testAdaptiveBannerUnitID = DemoAdUnits.adaptiveBanner
-    static let testInterstitialUnitID = DemoAdUnits.interstitial
+    /// Unity's standard banner size; the reserved slot is 60 pt (50 pt ad + 5 pt padding).
+    static let bannerSize = CGSize(width: 320, height: 50)
 
     // MARK: Resolved ids
 
@@ -51,24 +40,16 @@ enum AdConfig {
         AdUnitSelection.select(in: installContext)
     }
 
-    /// Demo units in Debug, simulator, dev / Ad Hoc, and TestFlight; real units only
+    /// Unity test mode in Debug, simulator, dev / Ad Hoc, and TestFlight; live ads only
     /// in a verified App Store build.
-    static var isUsingTestAds: Bool { selection == .demo }
+    static var isUsingTestAds: Bool { selection.isTestMode }
 
     /// True when the receipt file is the TestFlight / sandbox receipt. Prefer `selection`.
     static var isTestFlightBuild: Bool { receiptFileName == "sandboxReceipt" }
 
-    static var bannerUnitID: String {
-        isUsingTestAds ? DemoAdUnits.adaptiveBanner : releaseBannerUnitID
-    }
-
-    static var interstitialUnitID: String {
-        isUsingTestAds ? DemoAdUnits.interstitial : releaseInterstitialUnitID
-    }
-
     // MARK: UI tests
 
-    /// `-uiTestAds`: UI tests skip the real SDK, UMP consent and the ATT prompt, and keep the
+    /// `-uiTestAds`: UI tests skip the real SDK and the ATT prompt, and keep the
     /// placeholder banner (`banner`) and the closable stand-in interstitial
     /// (`interstitial.title` / `interstitial.close`).
     static var usesStubAds: Bool {

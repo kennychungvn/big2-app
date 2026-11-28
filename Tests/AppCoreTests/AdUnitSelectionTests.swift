@@ -2,11 +2,16 @@ import XCTest
 @testable import AppCore
 
 final class AdUnitSelectionTests: XCTestCase {
-    func testOfficialDemoUnitIDsMatchGoogleDocs() {
-        // https://developers.google.com/admob/ios/test-ads (checked 2026-11-21)
-        XCTAssertEqual(DemoAdUnits.adaptiveBanner, "ca-app-pub-3940256099942544/2435281174")
-        XCTAssertEqual(DemoAdUnits.fixedBanner, "ca-app-pub-3940256099942544/2934735716")
-        XCTAssertEqual(DemoAdUnits.interstitial, "ca-app-pub-3940256099942544/4411468910")
+    func testUnityDefaultPlacementIDs() {
+        // Unity's default iOS placements for a new project.
+        XCTAssertEqual(UnityAdsPlacements.banner, "Banner_iOS")
+        XCTAssertEqual(UnityAdsPlacements.interstitial, "Interstitial_iOS")
+    }
+
+    func testOnlyProductionTurnsTestModeOff() {
+        XCTAssertTrue(AdUnitSelection.demo.isTestMode)
+        XCTAssertTrue(AdUnitSelection.undetermined.isTestMode)
+        XCTAssertFalse(AdUnitSelection.production.isTestMode)
     }
 
     func testDebugBuildAlwaysUsesDemoUnits() {

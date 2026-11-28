@@ -4,8 +4,8 @@ import XCTest
 /// skins back and forth, timing every step. A main-thread hang shows up as a step that takes
 /// far longer than usual (XCUITest waits for the app to go idle after each tap).
 /// Runs in HK (`Big2UITests`) and TW (`DaLaoErUITests`). With `HANG_TEST_SDK_ADS=1` the real
-/// Google SDK starts under `-uiTesting`, which skips UMP/ATT prompts and keeps the
-/// static ad-band placeholder (no live BannerView / WKWebView), so the 8 s budget
+/// Unity Ads SDK starts under `-uiTesting`, which skips the ATT prompt and keeps the
+/// static ad-band placeholder (no live banner web view), so the 8 s budget
 /// measures the app going idle rather than a demo creative. `testLiveBannerMainThreadDuringNameEntry`
 /// remounts the live demo banner and judges lag from an in-app main-thread watchdog,
 /// not from XCUITest wait-for-idle.

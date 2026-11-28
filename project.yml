@@ -16,19 +16,18 @@ settings:
     SWIFT_VERSION: "5.9"
     SWIFT_STRICT_CONCURRENCY: complete
     TARGETED_DEVICE_FAMILY: "1"
-    MARKETING_VERSION: "2.0"
+    MARKETING_VERSION: "2.1"
     CURRENT_PROJECT_VERSION: 1
     ALWAYS_SEARCH_USER_PATHS: NO
     CLANG_ENABLE_MODULES: YES
 packages:
   AppCore:
     path: .
-  GoogleMobileAds:
-    url: https://github.com/googleads/swift-package-manager-google-mobile-ads
-    from: 13.12.0
-  GoogleUserMessagingPlatform:
-    url: https://github.com/googleads/swift-package-manager-google-user-messaging-platform
-    from: 3.1.0
+  # Unity Ads (replaces Google Mobile Ads + UMP in 2.1; the AdMob account was rejected).
+  # Pinned to the latest stable release checked 2026-11-29.
+  UnityAds:
+    url: https://github.com/Unity-Technologies/Unity-Ads-Swift-Package
+    exactVersion: 4.22.0
   Firebase:
     url: https://github.com/firebase/firebase-ios-sdk
     from: 13.1.0
@@ -85,10 +84,8 @@ targets:
     dependencies:
       - package: AppCore
         product: AppCore
-      - package: GoogleMobileAds
-        product: GoogleMobileAds
-      - package: GoogleUserMessagingPlatform
-        product: GoogleUserMessagingPlatform
+      - package: UnityAds
+        product: UnityAds
       # Crashlytics only. Do NOT add FirebaseAnalytics (Analytics stays off).
       - package: Firebase
         product: FirebaseCrashlytics
@@ -154,7 +151,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kenny.dalaoer
         PRODUCT_NAME: DaLaoEr
-        MARKETING_VERSION: "2.0"
+        MARKETING_VERSION: "2.1"
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: App/Taiwan/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -181,10 +178,8 @@ targets:
     dependencies:
       - package: AppCore
         product: AppCore
-      - package: GoogleMobileAds
-        product: GoogleMobileAds
-      - package: GoogleUserMessagingPlatform
-        product: GoogleUserMessagingPlatform
+      - package: UnityAds
+        product: UnityAds
       # Crashlytics / Firebase intentionally omitted until Kenny creates a
       # Firebase app for 大老二計分 (TODO). Do not reuse the 鋤大D GoogleService-Info.
   DaLaoErUITests:
@@ -199,6 +194,8 @@ targets:
       - path: UITests/HangUITests.swift
         type: file
       - path: UITests/SignOffUITests.swift
+        type: file
+      - path: UITests/UnityAdsSignOffUITests.swift
         type: file
     settings:
       base:

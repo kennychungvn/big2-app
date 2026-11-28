@@ -1,15 +1,12 @@
 import Foundation
 
-/// Official Google demo ad unit IDs for iOS.
-/// Source: https://developers.google.com/admob/ios/test-ads (checked 2026-11-21).
-/// These units are not associated with the publisher account, so requests cannot
-/// generate invalid traffic. Production units live only in the app target (`AdConfig`).
-public enum DemoAdUnits: Sendable {
-    /// Anchored / inline adaptive banner. The app uses `currentOrientationAnchoredAdaptiveBanner`.
-    public static let adaptiveBanner = "ca-app-pub-3940256099942544/2435281174"
-    /// Fixed-size banner (320×50). The app does not use this format; listed to match the docs.
-    public static let fixedBanner = "ca-app-pub-3940256099942544/2934735716"
-    public static let interstitial = "ca-app-pub-3940256099942544/4411468910"
+/// Unity Ads identifiers that are the same for both apps.
+/// Game IDs are per app and live in each Info.plist (`UnityGameID`).
+/// Placement IDs are Unity's defaults for a new iOS project (`Banner_iOS`, `Interstitial_iOS`);
+/// confirm them on the Unity Monetization dashboard (Ad Units) before an App Store release.
+public enum UnityAdsPlacements: Sendable {
+    public static let banner = "Banner_iOS"
+    public static let interstitial = "Interstitial_iOS"
 }
 
 /// `AppTransaction.environment` (or the equivalent StoreKit value) when it has been read.
@@ -47,20 +44,24 @@ public struct AdInstallContext: Equatable, Sendable {
     }
 }
 
-/// Which ad units this install may request.
+/// Whether this install may request live ads.
 public enum AdUnitSelection: Equatable, Sendable {
-    /// Google's official demo units.
+    /// Unity Ads test mode (test creatives only, no revenue, safe to tap).
     case demo
-    /// The app's own AdMob units. Only for a verified App Store production install.
+    /// Live Unity Ads. Only for a verified App Store production install.
     case production
     /// Not enough evidence to tell TestFlight from the App Store. Do not request ads.
     case undetermined
 
-    /// Production units only when this install is positively identified as App Store.
+    /// `true` unless this is a verified App Store install: Unity `testMode` stays on in
+    /// Debug, the simulator, dev / Ad Hoc and TestFlight, so nobody can tap a live ad.
+    public var isTestMode: Bool { self != .production }
+
+    /// Live ads only when this install is positively identified as App Store.
     ///
     /// Debug, simulator, `embedded.mobileprovision`, a `sandboxReceipt`, and sandbox / Xcode
-    /// StoreKit environments always select demo units. Those signals cannot appear on an
-    /// App Store install, so an App Store build cannot fall through to demo ads by accident.
+    /// StoreKit environments always select test mode. Those signals cannot appear on an
+    /// App Store install, so an App Store build cannot fall through to test ads by accident.
     ///
     /// When StoreKit reports `.production`, that wins even if the receipt file is missing
     /// (the receipt path is deprecated in iOS 18). A `receipt` file without a conflicting

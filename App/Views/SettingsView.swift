@@ -8,7 +8,6 @@ struct SettingsView: View {
     @EnvironmentObject private var vm: AppViewModel
     @Environment(\.appTheme) private var theme
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var adsRuntime = AdsRuntime.shared
     @State private var showingStoreLog = false
 
     var body: some View {
@@ -116,13 +115,6 @@ struct SettingsView: View {
                     .disabled(vm.isStoreBusy)
                     .accessibilityIdentifier("settings.restorePurchases")
 
-                    // Required by Google UMP where consent applies (EEA / UK / some US states).
-                    if adsRuntime.privacyOptionsRequired {
-                        Button(tr("廣告私隱設定")) {
-                            Task { await AdsRuntime.shared.presentPrivacyOptions() }
-                        }
-                        .foregroundColor(Color(theme.accentLink))
-                    }
 
                 } header: {
                     sectionHeader(tr("購買"))

@@ -1,19 +1,21 @@
 import UIKit
-import GoogleMobileAds
+import UnityAds
 import AppCore
 
-/// Production interstitials: Google's standard (skippable) `InterstitialAd`, never rewarded.
+/// Production interstitials: Unity Ads `UADSInterstitialAd` on the `Interstitial_iOS`
+/// placement (skippable video / display interstitial), never rewarded.
 ///
 /// When to show one (before rounds 6 / 11 / 16…, on entering 完場, ≥ 3 min apart, never after
-/// 移除廣告) is decided by `AppModel` / `AppViewModel`; this class only loads and presents.
-/// Nothing loads until `AdsRuntime` has finished UMP consent + ATT.
+/// 移除廣告, never while a round's scores are being typed) is decided by `AppModel` /
+/// `AppViewModel`; this class only loads and presents. Nothing loads until `AdsRuntime`
+/// has finished ATT + `UnityAds.initialize`.
 @MainActor
-final class AdMobAdManager: NSObject, AdManaging, FullScreenContentDelegate {
+final class UnityAdManager: NSObject, AdManaging, UADSInterstitialShowDelegate {
     var adsRemoved: Bool = false {
         didSet { if adsRemoved { interstitial = nil } }
     }
 
-    private var interstitial: InterstitialAd?
+    private var interstitial: UADSInterstitialAd?
     private var isLoading = false
     private var waitingForRuntime = false
     private var dismissal: CheckedContinuation<Void, Never>?
@@ -33,18 +35,24 @@ final class AdMobAdManager: NSObject, AdManaging, FullScreenContentDelegate {
             return
         }
         isLoading = true
-        let request = AdsRuntime.shared.makeRequest()
-        Task { [weak self] in
-            do {
-                let ad = try await InterstitialAd.load(with: AdConfig.interstitialUnitID, request: request)
+        let configuration = UADSLoadConfigurationBuilder(placementId: AdConfig.interstitialPlacementID).build()
+        UADSInterstitialAd.load(configuration) { [weak self] ad, error in
+            Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.isLoading = false
-                guard !self.adsRemoved else { return }
-                ad.fullScreenContentDelegate = self
+                if let error {
+                    NSLog("[Ads] Interstitial failed to load (%ld): %@", error.code, error.message)
+                    return
+                }
+                guard let ad, !self.adsRemoved else { return }
+                ad.onAdExpired = { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        // An expired ad cannot be shown; drop it and load a fresh one.
+                        self?.interstitial = nil
+                        self?.preloadInterstitial()
+                    }
+                }
                 self.interstitial = ad
-            } catch {
-                self?.isLoading = false
-                NSLog("[Ads] Interstitial failed to load: \(error.localizedDescription)")
             }
         }
     }
@@ -58,21 +66,30 @@ final class AdMobAdManager: NSObject, AdManaging, FullScreenContentDelegate {
             return false
         }
         interstitial = nil
+        let configuration = UADSShowConfigurationBuilder()
+            .with(viewController: presenter)
+            .build()
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             dismissal = continuation
-            ad.present(from: presenter)
+            ad.show(configuration, delegate: self)
         }
         preloadInterstitial()
         return true
     }
 
-    func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
-        finishPresentation()
+    // MARK: UADSInterstitialShowDelegate
+
+    nonisolated func showDidStart(_ unityAd: UADSInterstitialAd) {}
+
+    nonisolated func showDidClick(_ unityAd: UADSInterstitialAd) {}
+
+    nonisolated func showDidComplete(_ unityAd: UADSInterstitialAd, with finishState: UADSShowFinishState) {
+        Task { @MainActor [weak self] in self?.finishPresentation() }
     }
 
-    func ad(_ ad: FullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) {
-        NSLog("[Ads] Interstitial failed to present: \(error.localizedDescription)")
-        finishPresentation()
+    nonisolated func showDidFail(_ unityAd: UADSInterstitialAd, error: UnityAdsError) {
+        NSLog("[Ads] Interstitial failed to show (%ld): %@", error.code, error.message)
+        Task { @MainActor [weak self] in self?.finishPresentation() }
     }
 
     private func finishPresentation() {

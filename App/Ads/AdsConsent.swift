@@ -1,30 +1,26 @@
 import SwiftUI
 import UIKit
 import AppTrackingTransparency
-import GoogleMobileAds
-import UserMessagingPlatform
+import UnityAds
 import AppCore
 
-/// Owns the start-up order Google and Apple require before any ad request:
+/// Owns the start-up order before any ad request:
 ///
-/// 1. Google UMP consent (shows the GDPR / US-state form only where it is required),
-/// 2. then Apple's App Tracking Transparency prompt (`NSUserTrackingUsageDescription`),
-/// 3. then `MobileAds.shared.start` – nothing loads before this point.
+/// 1. Apple's App Tracking Transparency prompt (`NSUserTrackingUsageDescription`), shown once,
+///    only while the app is frontmost,
+/// 2. then `UnityAds.initialize` with this app's Game ID – nothing loads before this point.
 ///
-/// Ads are requested as non-personalised (`npa=1`) unless the user allowed tracking.
+/// Unity reads the ATT status itself; when tracking is declined it gets no IDFA. Unity
+/// `testMode` stays on unless this is a verified App Store install (`AdConfig.selection`).
 /// Never runs when ads are removed or under `-uiTestAds`. Under `-uiTesting` with the
-/// real SDK, UMP and ATT prompts are skipped so `app.launch()` is not blocked by a
-/// system dialog; the SDK still starts and demo banners still load.
+/// real SDK, the ATT prompt is skipped so `app.launch()` is not blocked by a system
+/// dialog; the SDK still starts in test mode.
 @MainActor
 final class AdsRuntime: ObservableObject {
     static let shared = AdsRuntime()
 
-    /// `true` once consent + ATT are done and `MobileAds.shared.start()` has finished;
-    /// banners load only then.
+    /// `true` once ATT is done and `UnityAds.initialize` has completed; ads load only then.
     @Published private(set) var isReady = false
-    /// UMP says this user must be able to change their consent later (Settings shows a button).
-    @Published private(set) var privacyOptionsRequired = false
-    private(set) var personalizedAdsAllowed = false
 
     private var started = false
     private var readyActions: [() -> Void] = []
@@ -36,71 +32,36 @@ final class AdsRuntime: ObservableObject {
         if isReady { action() } else { readyActions.append(action) }
     }
 
-    /// A request honouring the user's choices. Under UMP the TCF string is read by the SDK
-    /// itself; `npa=1` additionally asks for non-personalised ads when tracking was declined.
-    func makeRequest() -> Request {
-        let request = Request()
-        if !personalizedAdsAllowed {
-            let extras = Extras()
-            extras.additionalParameters = ["npa": "1"]
-            request.register(extras)
-        }
-        return request
-    }
-
     func start() async {
         guard !started, !AdConfig.usesStubAds else { return }
         started = true
 
-        // Hang tests launch with `-uiTesting` and the real SDK. A UMP form or the ATT
-        // prompt during `app.launch()` leaves XCUITest waiting for idle / a background
-        // assertion, and the first case (Classic) dies. Skip those prompts only in UI
-        // tests; production and TestFlight still show them. Demo banners still load.
+        // Resolve TestFlight vs App Store first, so test mode is known before initialize.
+        // Debug / simulator resolve instantly.
         if UITestSupport.isActive {
-            await startSDKForUITests()
-            return
+            // Hang tests launch with `-uiTesting` and the real SDK. The ATT prompt during
+            // `app.launch()` leaves XCUITest waiting, so skip it only in UI tests.
+            await AdConfig.resolveInstallContext()
+        } else {
+            await Self.waitUntilAppIsActive()
+            async let storeResolution: Void = AdConfig.resolveInstallContext()
+            // ATT strictly before the first ad request, and only while the app is frontmost.
+            _ = await Self.requestTrackingAuthorization()
+            await storeResolution
         }
 
-        await Self.waitUntilAppIsActive()
-        // Resolve TestFlight vs App Store in parallel with consent, so ad unit IDs
-        // are known before the first request. Debug / simulator resolve instantly.
-        async let storeResolution: Void = AdConfig.resolveInstallContext()
-        let consent = ConsentInformation.shared
-        var umpFailed = false
-        do {
-            let parameters = RequestParameters()
-            parameters.isTaggedForUnderAgeOfConsent = false
-            try await consent.requestConsentInfoUpdate(with: parameters)
-            try await ConsentForm.loadAndPresentIfRequired(from: Self.topViewController())
-        } catch {
-            umpFailed = true
-            NSLog("[Ads] UMP consent error: \(error.localizedDescription)")
-        }
-        privacyOptionsRequired = consent.privacyOptionsRequirementStatus == .required
-
-        // ATT strictly after the UMP form, and only while the app is frontmost.
-        let tracking = await Self.requestTrackingAuthorization()
-        personalizedAdsAllowed = tracking == .authorized
-
-        // Google's rule: request ads only when UMP allows it. If UMP itself errors (e.g. a
-        // privacy message not yet published in AdMob), Debug/TestFlight builds still start
-        // non-personalised so the test ads remain visible during development.
-        await storeResolution
-        let mayRequest = consent.canRequestAds
-            || (umpFailed && AdConfig.isUsingTestAds && consent.consentStatus != .required)
-        guard mayRequest else {
-            NSLog("[Ads] Consent does not allow ad requests yet; no ads this launch.")
-            return
-        }
         guard AdConfig.selection != .undetermined else {
             NSLog("[Ads] Install source could not be determined; not requesting ads this launch.")
             return
         }
-        if !personalizedAdsAllowed || consent.consentStatus == .required {
-            personalizedAdsAllowed = false
+        let gameID = AdConfig.gameID
+        guard !gameID.isEmpty else {
+            NSLog("[Ads] UnityGameID missing from Info.plist; no ads.")
+            return
         }
-        NSLog("[Ads] Using %@ ad units", AdConfig.isUsingTestAds ? "Google demo" : "production")
-        _ = await MobileAds.shared.start()
+        let testMode = AdConfig.isUsingTestAds
+        NSLog("[Ads] Initializing Unity Ads game %@ (testMode=%@)", gameID, testMode ? "true" : "false")
+        guard await Self.initializeUnity(gameID: gameID, testMode: testMode) else { return }
         SharedBannerController.shared.prepare()
         isReady = true
         let actions = readyActions
@@ -108,36 +69,30 @@ final class AdsRuntime: ObservableObject {
         actions.forEach { $0() }
     }
 
-    private func startSDKForUITests() async {
-        await AdConfig.resolveInstallContext()
-        personalizedAdsAllowed = false
-        guard AdConfig.selection != .undetermined else {
-            NSLog("[Ads] Install source could not be determined; not requesting ads this launch.")
-            return
-        }
-        NSLog("[Ads] UI tests: skip UMP/ATT, using %@ ad units", AdConfig.isUsingTestAds ? "Google demo" : "production")
-        _ = await MobileAds.shared.start()
-        SharedBannerController.shared.prepare()
-        isReady = true
-        let actions = readyActions
-        readyActions.removeAll()
-        actions.forEach { $0() }
-    }
-
-    /// Settings → 廣告私隱設定 (only shown when UMP requires it).
-    func presentPrivacyOptions() async {
-        do {
-            try await ConsentForm.presentPrivacyOptionsForm(from: Self.topViewController())
-        } catch {
-            NSLog("[Ads] Privacy options error: \(error.localizedDescription)")
+    /// `UnityAds.initialize` with a completion (4.22 API). Returns `false` on failure; the app
+    /// then simply shows no ads this launch.
+    private static func initializeUnity(gameID: String, testMode: Bool) async -> Bool {
+        if UnityAds.isInitialized() { return true }
+        let configuration = UADSInitializationConfigurationBuilder(gameId: gameID)
+            .with(testMode: testMode)
+            .build()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            UnityAds.initialize(configuration) { error in
+                if let error {
+                    NSLog("[Ads] Unity Ads initialization failed (%ld): %@", error.code, error.message)
+                    continuation.resume(returning: false)
+                } else {
+                    NSLog("[Ads] Unity Ads initialized")
+                    continuation.resume(returning: true)
+                }
+            }
         }
     }
 
     private static func requestTrackingAuthorization() async -> ATTrackingManager.AuthorizationStatus {
         let current = ATTrackingManager.trackingAuthorizationStatus
         guard current == .notDetermined else { return current }
-        // Give the UMP form time to finish dismissing; ATT is ignored while another
-        // presentation is animating or the app is not active.
+        // ATT is ignored while another presentation is animating or the app is not active.
         try? await Task.sleep(nanoseconds: 600_000_000)
         await waitUntilAppIsActive()
         return await ATTrackingManager.requestTrackingAuthorization()

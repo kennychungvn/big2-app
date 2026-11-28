@@ -133,7 +133,7 @@ final class NameEntryUITests: XCTestCase {
         }
     }
 
-    /// ATT / UMP alerts only appear with the real SDK.
+    /// The ATT alert only appears with the real SDK.
     private func dismissSystemAlerts() {
         guard realAds else { return }
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")

@@ -13,7 +13,7 @@ public protocol AdManaging: AnyObject {
     func showInterstitialIfReady() async -> Bool
 }
 
-/// No-op implementation used in tests and as the shipping stand-in until AdMob is wired up.
+/// No-op implementation used in unit tests.
 public final class MockAdManager: AdManaging {
     public var adsRemoved: Bool
     public var isInterstitialReady: Bool

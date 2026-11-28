@@ -32,6 +32,9 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
     private var prepared = false
     private var didRequestLoad = false
     private var isLoadInFlight = false
+    /// Failed loads retried so far this session (network timeouts, no fill).
+    private var failedLoadRetries = 0
+    private static let maxFailedLoadRetries = 3
     private var keyboardVisible = false
     private var keyboardObservers: [NSObjectProtocol] = []
     private var overlayWindow: UIWindow?
@@ -68,6 +71,10 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
             installOverlayIfNeeded()
         }
         applyOverlayVisibility()
+        if !hidden {
+            // Picks up a failed-load retry that came due while ads were hidden.
+            requestLoadIfAllowed()
+        }
     }
 
     /// Defer the first load while the keyboard is up so no ad request starts mid-typing.
@@ -120,12 +127,32 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
                 if let error {
                     AdsDiagnostics.log("Banner failed to load (\(error.code)): \(error.message)")
                     self.hasAd = false
-                    // Keep the suit placeholder; do not start another request.
+                    // Keep the suit placeholder and retry a few times with back-off
+                    // (30 s, 60 s, 120 s). CI run 46190126127 (HK) got a one-off
+                    // "Request timed out" and then showed no banner for the whole session.
+                    self.scheduleRetryAfterFailure()
                     return
                 }
                 guard let ad else { return }
                 self.attach(ad)
             }
+        }
+    }
+
+    /// A retry goes through `requestLoadIfAllowed`, so it never starts while the keyboard
+    /// or the name-entry sheet is up (it then waits for them to close, as the first load does),
+    /// and not while ads are hidden (Remove Ads / interstitial on screen).
+    private func scheduleRetryAfterFailure() {
+        guard failedLoadRetries < Self.maxFailedLoadRetries else { return }
+        let delay = 30.0 * pow(2.0, Double(failedLoadRetries))
+        failedLoadRetries += 1
+        AdsDiagnostics.log("Banner retry \(failedLoadRetries) in \(Int(delay)) s")
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard let self, self.bannerAd == nil, !self.isLoadInFlight else { return }
+            self.didRequestLoad = false
+            guard !self.overlayHidden else { return }
+            self.requestLoadIfAllowed()
         }
     }
 

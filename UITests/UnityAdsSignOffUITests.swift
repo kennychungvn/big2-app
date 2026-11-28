@@ -65,7 +65,7 @@ final class UnityAdsSignOffUITests: XCTestCase {
 
     func testUnityTestBannerAndInterstitial() {
         launch(skin: "classic", liveAds: true, knownNames: nil)
-        let filled = waitForBannerFill("banner.home", timeout: 90)
+        let filled = waitForBannerFill("banner.home", timeout: 150)
         snap("\(prefix)-V21-UNITY-home-test-banner")
 
         tap("home.newSession")
@@ -95,6 +95,7 @@ final class UnityAdsSignOffUITests: XCTestCase {
 
         // Give the interstitial time to preload, then 完場 → the first (finish) interstitial.
         RunLoop.current.run(until: Date().addingTimeInterval(20))
+        printDiagnostics("before-interstitial")
         tap("scoreboard.finish")
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
@@ -104,7 +105,7 @@ final class UnityAdsSignOffUITests: XCTestCase {
         snap("\(prefix)-V21-UNITY-interstitial-test-ad-a")
         RunLoop.current.run(until: Date().addingTimeInterval(8))
         snap("\(prefix)-V21-UNITY-interstitial-test-ad-b")
-        print("ADS_DIAGNOSTICS[after-interstitial]: \(app.descendants(matching: .any)["ads.diagnostics"].firstMatch.label)")
+        printDiagnostics("after-interstitial")
         XCTAssertTrue(filled, "Unity test banner never filled on home (see stills)")
     }
 
@@ -158,6 +159,17 @@ final class UnityAdsSignOffUITests: XCTestCase {
         app.launch()
         element("home.title", timeout: 30)
         RunLoop.current.run(until: Date().addingTimeInterval(0.9))
+    }
+
+    /// Prints the hidden `[Ads]` probe if it is reachable. Under Unity's full-screen
+    /// interstitial the probe is not in the tree, and reading `.label` would fail the test.
+    private func printDiagnostics(_ tag: String) {
+        let probe = app.descendants(matching: .any)["ads.diagnostics"].firstMatch
+        if probe.exists {
+            print("ADS_DIAGNOSTICS[\(tag)]: \(probe.label)")
+        } else {
+            print("ADS_DIAGNOSTICS[\(tag)]: probe not reachable (full-screen ad on top)")
+        }
     }
 
     /// `banner.home` / `banner.sheet` report "filled" once Unity returned a banner.

@@ -208,8 +208,20 @@ final class UnityAdsSignOffUITests: XCTestCase {
         snap("\(prefix)-V21-REMOVEADS-before-home")
         tap("home.settings")
         element("settings.done")
+        // 關於 / 版本 / privacy sentence (ads still on)
+        _ = reveal("settings.privacyPolicy")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        snap("\(prefix)-R3-settings-about")
+        // Back to 購買 so 移除廣告 is tappable (reveal() only swipes up).
+        let removeAds = app.descendants(matching: .any)["settings.removeAds"].firstMatch
+        let backDeadline = Date().addingTimeInterval(10)
+        while !removeAds.isHittable && Date() < backDeadline {
+            app.swipeDown()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
         tap("settings.removeAds")
         element("settings.adsRemoved")
+        _ = reveal("settings.privacyPolicy")
         RunLoop.current.run(until: Date().addingTimeInterval(0.6))
         snap("\(prefix)-V21-REMOVEADS-settings")
         tap("settings.done")

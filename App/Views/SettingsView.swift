@@ -175,7 +175,7 @@ struct SettingsView: View {
                     }
                     .padding(.vertical, 4)
 
-                    Text(tr("玩家名同分數只係儲喺你部手機，唔會上傳到我哋嘅伺服器。廣告同當機報告由 Google 處理，詳情請睇私隱政策。"))
+                    Text(tr("玩家名同分數只係儲喺你部手機，唔會上傳到我哋嘅伺服器。廣告由 Unity 處理，當機報告由 Google 處理，詳情請睇私隱政策。"))
                         .font(.system(size: 13))
                         .foregroundColor(Color(theme.secondaryText))
 

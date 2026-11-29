@@ -275,7 +275,7 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
         // Full-screen window: Unity does not render banners outside the safe area.
         // TestFlight 120 used a short window in the home-indicator band; the banner
         // never appeared on a real iPhone, while the same code filled on the simulator.
-        let window = UIWindow(windowScene: scene)
+        let window = BannerOverlayWindow(windowScene: scene)
         window.frame = screen
         // Above sheets in the main window, below alerts and the keyboard.
         window.windowLevel = UIWindow.Level.alert - 1
@@ -357,6 +357,21 @@ private final class BannerPassthroughView: UIView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let result = super.hitTest(point, with: event)
         return result === self ? nil : result
+    }
+}
+
+/// A full-screen overlay whose empty area must not steal taps. UIWindow.hitTest
+/// returns the window itself when the root view returns nil, which blocked
+/// 開新牌局 / 入今局 in stills run 46277361085 after the banner filled.
+private final class BannerOverlayWindow: UIWindow {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard let hit = super.hitTest(point, with: event) else { return nil }
+        if hit === self || hit === rootViewController?.view { return nil }
+        // The container is full-width; only the 320×50 ad (and its subviews) should take taps.
+        if let container = rootViewController?.view.subviews.first, hit === container {
+            return nil
+        }
+        return hit
     }
 }
 

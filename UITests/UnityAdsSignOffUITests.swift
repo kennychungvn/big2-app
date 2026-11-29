@@ -105,8 +105,76 @@ final class UnityAdsSignOffUITests: XCTestCase {
         snap("\(prefix)-V21-UNITY-interstitial-test-ad-a")
         RunLoop.current.run(until: Date().addingTimeInterval(8))
         snap("\(prefix)-V21-UNITY-interstitial-test-ad-b")
+        // Unity shows its close / skip control a few seconds into the creative: keep photographing
+        // and log every button Unity's view exposes, to see whether and when a close control appears.
+        logButtons("interstitial-t14")
+        RunLoop.current.run(until: Date().addingTimeInterval(10))
+        snap("\(prefix)-V21-UNITY-interstitial-test-ad-c")
+        logButtons("interstitial-t24")
+        RunLoop.current.run(until: Date().addingTimeInterval(15))
+        snap("\(prefix)-V21-UNITY-interstitial-test-ad-d")
+        logButtons("interstitial-t39")
         printDiagnostics("after-interstitial")
         XCTAssertTrue(filled, "Unity test banner never filled on home (see stills)")
+    }
+
+
+    // MARK: - Round 2 stills (designer notes: Ledger banner, 新開一場 keyboard, no-fill)
+
+    func testR2LedgerBanner() {
+        launch(skin: "ledger", liveAds: true, knownNames: nil)
+        let filled = waitForBannerFill("banner.home", timeout: 150)
+        snap("\(prefix)-R2-ledger-home-unity-banner")
+        tap("home.newSession")
+        element("setup.name.0")
+        typeNames(isTaiwan ? ["小明", "阿強", "小美", "志明"] : ["小肥", "文仔", "呀權", "呀南"])
+        tap("setup.start")
+        element("scoreboard.addRound")
+        _ = waitForBannerFill("banner.home", timeout: 30)
+        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+        snap("\(prefix)-R2-ledger-scoreboard-unity-banner")
+        XCTAssertTrue(filled, "Unity test banner never filled on Ledger home (see stills)")
+    }
+
+    func testR2NewSessionSheetKeyboard() {
+        launch(skin: "classic", liveAds: true, knownNames: nil)
+        let filled = waitForBannerFill("banner.home", timeout: 150)
+        tap("home.newSession")
+        element("setup.name.0")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+        snap("\(prefix)-R2-sheet-keyboard-down-banner")
+        focusNameField(element("setup.name.0"))
+        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+        snap("\(prefix)-R2-sheet-keyboard-up")
+        for index in 0..<4 {
+            let field = element("setup.name.\(index)")
+            if index > 0 { focusNameField(field) }
+            field.typeText((isTaiwan ? ["小明", "阿強", "小美", "志明"] : ["小肥", "文仔", "呀權", "呀南"])[index] + "\n")
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        snap("\(prefix)-R2-sheet-keyboard-down-after")
+        XCTAssertTrue(filled, "Unity test banner never filled before the sheet (see stills)")
+    }
+
+    func testR2NoFillPlaceholder() {
+        launch(skin: "classic", liveAds: true, knownNames: nil, extraArgs: ["-uiTestBannerPlacement", "Invalid_Placement_NoFill"])
+        // The invalid placement fails fast; give it time, then the suit placeholder must remain.
+        RunLoop.current.run(until: Date().addingTimeInterval(20))
+        snap("\(prefix)-R2-nofill-home-placeholder")
+        let probe = app.descendants(matching: .any)["banner.home"].firstMatch
+        XCTAssertTrue(probe.exists)
+        XCTAssertEqual(probe.label, "placeholder", "no-fill must keep the placeholder")
+        tap("home.newSession")
+        element("setup.name.0")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+        snap("\(prefix)-R2-nofill-sheet-placeholder")
+        printDiagnostics("nofill")
+    }
+
+    private func logButtons(_ tag: String) {
+        guard app.state == .runningForeground else { return }
+        let labels = app.buttons.allElementsBoundByIndex.prefix(12).map { "\($0.label)@\($0.frame.integral)" }
+        print("UNITY_BUTTONS[\(tag)]: \(labels.isEmpty ? "none exposed" : labels.joined(separator: " | "))")
     }
 
     // MARK: - Remove Ads (stub store): no banner, no interstitial
@@ -145,7 +213,7 @@ final class UnityAdsSignOffUITests: XCTestCase {
 
     // MARK: - Launch / helpers
 
-    private func launch(skin: String, liveAds: Bool, knownNames: String?) {
+    private func launch(skin: String, liveAds: Bool, knownNames: String?, extraArgs: [String] = []) {
         app = XCUIApplication()
         var args = [
             "-uiTesting",
@@ -155,6 +223,7 @@ final class UnityAdsSignOffUITests: XCTestCase {
         ]
         args += liveAds ? ["-uiTestLiveBanner"] : ["-uiTestAds"]
         if let knownNames { args += ["-uiTestKnownNames", knownNames] }
+        args += extraArgs
         app.launchArguments = args
         app.launch()
         element("home.title", timeout: 30)

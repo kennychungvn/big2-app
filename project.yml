@@ -141,6 +141,9 @@ targets:
           - PrivacyInfo.xcprivacy
           - Support/GoogleService-Info.plist
           - Taiwan/**
+          # HK-only localisation (name 鋤大D計分, HK ATT text, HK strings). TW reads its own
+          # strings from Localization/LocalizableTW.strings and Taiwan/Info.plist (zh-Hant-TW).
+          - zh-Hant-HK.lproj/**
       - path: App/Taiwan/Products.storekit
         buildPhase: none
         type: file

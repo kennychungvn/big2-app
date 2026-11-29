@@ -97,7 +97,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             > xcodebuild-unity.log 2>&1
           status=$?
-          grep -E "Test Case|error:|failed|ADS_DIAGNOSTICS|\*\* TEST" xcodebuild-unity.log | tail -200
+          grep -E "Test Case|error:|failed|ADS_DIAGNOSTICS|UNITY_BUTTONS|\*\* TEST" xcodebuild-unity.log | tail -200
           exit $status
 
       - name: Export screenshots

@@ -23,8 +23,20 @@ import AppCore
 final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDelegate {
     static let shared = SharedBannerController()
 
-    /// `true` once an ad is received, `false` after a failed load.
+    /// `true` once the banner has PAINTED its first frame (Unity `bannerImpression`, or the
+    /// fallback timer below), `false` after a failed load. Until then the suit placeholder is
+    /// the only thing visible, so there is no blank white 320×50 box (designer note B6).
     @Published private(set) var hasAd = false
+
+    /// Unity returned a banner view (it may still be painting). Keeps the overlay window up so
+    /// the view can render; the view itself is transparent (alpha 0) until `hasAd`.
+    private var adLoaded = false
+    /// Fallback if Unity never reports the impression: reveal anyway after this long.
+    private static let revealFallbackSeconds = 2.5
+    private static let revealFadeSeconds = 0.2
+    /// Theme `adband` colour, set by `LiveBannerSlotView`. The ad view gets it as its own
+    /// background, so even a not-yet-painted web view can never flash white.
+    private var adbandColor = UIColor(red: 0.086, green: 0.094, blue: 0.114, alpha: 1)
 
     private var bannerAd: UADSBannerAd?
     /// Holds the ad view inside the overlay window (320×50, centred).
@@ -171,19 +183,59 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
             view.widthAnchor.constraint(equalToConstant: AdConfig.bannerSize.width),
             view.heightAnchor.constraint(equalToConstant: AdConfig.bannerSize.height),
         ])
-        AdsDiagnostics.log("Banner received ad")
-        hasAd = true
-        // Do not reveal a freshly filled web view under a rising keyboard.
+        AdsDiagnostics.log("Banner received ad (waiting for first render)")
+        styleAdView(view)
+        view.alpha = 0
+        adLoaded = true
+        // Window up (the view must be on screen to render), view transparent: the suit
+        // placeholder under it stays visible until the first render.
         if !keyboardVisible {
             installOverlayIfNeeded()
         }
         applyOverlayVisibility()
+        let id = ObjectIdentifier(ad)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.revealFallbackSeconds * 1_000_000_000))
+            self?.revealIfCurrent(id, reason: "fallback timer")
+        }
+    }
+
+    /// Adband background on the ad view and its web view layers (never white behind the creative).
+    private func styleAdView(_ view: UIView) {
+        view.backgroundColor = adbandColor
+        view.isOpaque = true
+        for subview in view.subviews {
+            subview.backgroundColor = adbandColor
+            (subview as? UIScrollView)?.backgroundColor = adbandColor
+        }
+    }
+
+    func setAdbandColor(_ color: UIColor) {
+        adbandColor = color
+        if let view = bannerAd?.view { styleAdView(view) }
+    }
+
+    /// First render of the current banner: show it (200 ms alpha fade only when motion is on,
+    /// instant with Reduce Motion or app motion off). No layout change, the slot is fixed.
+    private func revealIfCurrent(_ id: ObjectIdentifier, reason: String) {
+        guard let ad = bannerAd, ObjectIdentifier(ad) == id, adLoaded, !hasAd else { return }
+        AdsDiagnostics.log("Banner revealed (\(reason))")
+        hasAd = true
+        let view = ad.view
+        if MotionSettings.enabled, !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: Self.revealFadeSeconds, delay: 0, options: [.curveEaseOut]) {
+                view.alpha = 1
+            }
+        } else {
+            view.alpha = 1
+        }
     }
 
     /// An expired banner is removed and replaced once (when typing is not in progress).
     private func bannerExpired() {
         bannerAd?.view.removeFromSuperview()
         bannerAd = nil
+        adLoaded = false
         hasAd = false
         applyOverlayVisibility()
         didRequestLoad = false
@@ -193,7 +245,7 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
     /// Hide the overlay for 移除廣告 / interstitials, while the keyboard is up,
     /// or while the name-entry sheet is up and there is not yet a filled ad.
     private var shouldHideOverlay: Bool {
-        overlayHidden || keyboardVisible || !hasAd
+        overlayHidden || keyboardVisible || !adLoaded
     }
 
     private func applyOverlayVisibility() {
@@ -264,7 +316,12 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
 
     // MARK: UADSBannerAdDelegate
 
-    nonisolated func bannerImpression(_ banner: UADSBannerAd) {}
+    nonisolated func bannerImpression(_ banner: UADSBannerAd) {
+        let id = ObjectIdentifier(banner)
+        Task { @MainActor [weak self] in
+            self?.revealIfCurrent(id, reason: "impression")
+        }
+    }
 
     nonisolated func bannerDidClick(_ banner: UADSBannerAd) {}
 
@@ -272,6 +329,7 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
         AdsDiagnostics.log("Banner failed to show (\(error.code)): \(error.message)")
         Task { @MainActor [weak self] in
             guard let self else { return }
+            self.adLoaded = false
             self.hasAd = false
             self.applyOverlayVisibility()
         }
@@ -293,6 +351,7 @@ enum BannerSlotKind {
 struct LiveBannerSlotView: View {
     var kind: BannerSlotKind = .shared
     @ObservedObject private var sharedBanner = SharedBannerController.shared
+    @Environment(\.appTheme) private var theme
 
     // Build 79 hang fix: back to the 1.0.2 slot (which never froze on device): a static
     // placeholder under the ad, one opacity fade when an ad arrives. No loading shimmer,
@@ -316,6 +375,8 @@ struct LiveBannerSlotView: View {
         .clipped()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("banner")
+        .onAppear { sharedBanner.setAdbandColor(UIColor(Color(theme.adband))) }
+        .onChange(of: theme.adband) { sharedBanner.setAdbandColor(UIColor(Color($0))) }
     }
 }
 

@@ -126,6 +126,28 @@ jobs:
           find "${APP}" -name PrivacyInfo.xcprivacy -print
           python3 scripts/check_privacy_manifests.py "${APP}"
 
+      - name: Inspect DaLaoEr bundle localisation (no HK strings, TW ATT text)
+        run: |
+          set -euo pipefail
+          APP=DerivedData-DaLaoEr/Build/Products/Debug-iphonesimulator/DaLaoEr.app
+          echo "Localisation files in DaLaoEr.app:"
+          find "${APP}" -maxdepth 2 \( -name '*.lproj' -o -name '*.strings' \) -print | sort
+          if find "${APP}" -name 'zh-Hant-HK.lproj' | grep -q .; then
+            echo "error: HK-only zh-Hant-HK.lproj is bundled in DaLaoEr.app"; exit 1
+          fi
+          test -f "${APP}/LocalizableTW.strings" || { echo "error: LocalizableTW.strings missing"; exit 1; }
+          PL=/usr/libexec/PlistBuddy
+          echo "CFBundleDisplayName: $(${PL} -c 'Print :CFBundleDisplayName' "${APP}/Info.plist")"
+          echo "CFBundleDevelopmentRegion: $(${PL} -c 'Print :CFBundleDevelopmentRegion' "${APP}/Info.plist")"
+          echo "CFBundleLocalizations: $(${PL} -c 'Print :CFBundleLocalizations' "${APP}/Info.plist" | tr '\n' ' ')"
+          ATT=$(${PL} -c 'Print :NSUserTrackingUsageDescription' "${APP}/Info.plist")
+          echo "NSUserTrackingUsageDescription: ${ATT}"
+          [ "$(${PL} -c 'Print :CFBundleDisplayName' "${APP}/Info.plist")" = "大老二計分" ] || { echo "error: wrong TW name"; exit 1; }
+          # (LocalizableTW.strings legitimately has 鋤大D計分 as a lookup KEY; check plists/InfoPlist only.)
+          if grep -rl '鋤大D' "${APP}" --include='InfoPlist.strings' --include='Info.plist' 2>/dev/null | grep .; then
+            echo "error: HK name 鋤大D found in DaLaoEr.app Info.plist / InfoPlist.strings"; exit 1
+          fi
+
   testflight:
     name: Archive & Upload to TestFlight (${{ matrix.scheme }})
     needs: build-and-test

@@ -20,7 +20,18 @@ enum AdConfig {
     /// CI run 46184771452 used `Banner_iOS` / `Interstitial_iOS` and got 52102 "Placement not
     /// found": the dashboard's Ad Units are `Automatic_Banner` / `Automatic_Interstitial`.
     static var bannerPlacementID: String {
-        infoString("UnityBannerPlacementID") ?? UnityAdsPlacements.banner
+        if let override = uiTestBannerPlacementOverride { return override }
+        return infoString("UnityBannerPlacementID") ?? UnityAdsPlacements.banner
+    }
+
+    /// Test-only: `-uiTesting -uiTestBannerPlacement Some_Invalid_ID` makes the banner request
+    /// fail (no fill), so the placeholder state can be photographed. Ignored in normal use.
+    private static var uiTestBannerPlacementOverride: String? {
+        guard UITestSupport.isActive else { return nil }
+        let args = ProcessInfo.processInfo.arguments
+        guard let index = args.firstIndex(of: "-uiTestBannerPlacement"),
+              args.indices.contains(index + 1) else { return nil }
+        return args[index + 1]
     }
 
     static var interstitialPlacementID: String {

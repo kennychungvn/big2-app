@@ -61,9 +61,9 @@ final class UnityAdsSignOffUITests: XCTestCase {
         snap("\(prefix)-V21-\(skin)-names-edit-delete-open")
     }
 
-    // MARK: - Unity test banner + test interstitial
+    // MARK: - Unity test banner (interstitials removed in 2.1 r3)
 
-    func testUnityTestBannerAndInterstitial() {
+    func testUnityTestBanner() {
         launch(skin: "classic", liveAds: true, knownNames: nil)
         let filled = waitForBannerFill("banner.home", timeout: 150)
         snap("\(prefix)-V21-UNITY-home-test-banner")
@@ -93,29 +93,57 @@ final class UnityAdsSignOffUITests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(1.0))
         snap("\(prefix)-V21-UNITY-scoreboard-1-round-test-banner")
 
-        // Give the interstitial time to preload, then 完場 → the first (finish) interstitial.
-        RunLoop.current.run(until: Date().addingTimeInterval(20))
-        printDiagnostics("before-interstitial")
+        // Former finish-interstitial moment: 完場 after 1+ rounds must not show a full-screen ad;
+        // the banner stays on the final screen.
+        printDiagnostics("before-finish")
         tap("scoreboard.finish")
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         alert.buttons[isTaiwan ? "結束" : "完場"].tap()
-        // Unity's test creative takes a moment to render inside its own view controller.
-        RunLoop.current.run(until: Date().addingTimeInterval(6))
-        snap("\(prefix)-V21-UNITY-interstitial-test-ad-a")
-        RunLoop.current.run(until: Date().addingTimeInterval(8))
-        snap("\(prefix)-V21-UNITY-interstitial-test-ad-b")
-        // Unity shows its close / skip control a few seconds into the creative: keep photographing
-        // and log every button Unity's view exposes, to see whether and when a close control appears.
-        logButtons("interstitial-t14")
-        RunLoop.current.run(until: Date().addingTimeInterval(10))
-        snap("\(prefix)-V21-UNITY-interstitial-test-ad-c")
-        logButtons("interstitial-t24")
-        RunLoop.current.run(until: Date().addingTimeInterval(15))
-        snap("\(prefix)-V21-UNITY-interstitial-test-ad-d")
-        logButtons("interstitial-t39")
-        printDiagnostics("after-interstitial")
+        XCTAssertFalse(
+            app.descendants(matching: .any)["interstitial.close"].waitForExistence(timeout: 2),
+            "interstitial must not appear on 完場"
+        )
+        element("final.title", timeout: 10)
+        _ = waitForBannerFill("banner.home", timeout: 30)
+        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+        snap("\(prefix)-R3-final-no-interstitial-banner")
+        printDiagnostics("after-finish")
         XCTAssertTrue(filled, "Unity test banner never filled on home (see stills)")
+    }
+
+    /// After 5 rounds, 入今局 used to show an interstitial. It must open entry instead, banner still on.
+    func testR3NoInterstitialAfterFiveRounds() {
+        launch(skin: "classic", liveAds: true, knownNames: nil)
+        _ = waitForBannerFill("banner.home", timeout: 150)
+        tap("home.newSession")
+        element("setup.name.0")
+        typeNames(isTaiwan ? ["小明", "阿強", "小美", "志明"] : ["小肥", "文仔", "呀權", "呀南"])
+        tap("setup.start")
+        element("scoreboard.addRound")
+        for _ in 0..<5 {
+            tap("scoreboard.addRound")
+            element("entry.title")
+            if isTaiwan {
+                tap("pad.win"); tap("pad.10"); tap("pad.13"); tap("pad.5")
+                tap("entry.confirm")
+            } else {
+                tap("pad.win"); tap("pad.5"); tap("pad.9"); tap("pad.13")
+            }
+            element("result.title")
+            tap("result.next")
+            element("scoreboard.addRound")
+        }
+        tap("scoreboard.addRound")
+        XCTAssertFalse(
+            app.descendants(matching: .any)["interstitial.close"].waitForExistence(timeout: 2),
+            "interstitial must not appear after 5 rounds"
+        )
+        element("entry.title", timeout: 10)
+        _ = waitForBannerFill("banner.home", timeout: 15)
+        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+        snap("\(prefix)-R3-after-5-rounds-no-interstitial")
+        printDiagnostics("after-5-rounds")
     }
 
 
@@ -171,13 +199,8 @@ final class UnityAdsSignOffUITests: XCTestCase {
         printDiagnostics("nofill")
     }
 
-    private func logButtons(_ tag: String) {
-        guard app.state == .runningForeground else { return }
-        let labels = app.buttons.allElementsBoundByIndex.prefix(12).map { "\($0.label)@\($0.frame.integral)" }
-        print("UNITY_BUTTONS[\(tag)]: \(labels.isEmpty ? "none exposed" : labels.joined(separator: " | "))")
-    }
 
-    // MARK: - Remove Ads (stub store): no banner, no interstitial
+    // MARK: - Remove Ads (stub store): no banner
 
     func testRemoveAdsHidesUnityAds() {
         launch(skin: "classic", liveAds: true, knownNames: nil)
@@ -230,8 +253,7 @@ final class UnityAdsSignOffUITests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.9))
     }
 
-    /// Prints the hidden `[Ads]` probe if it is reachable. Under Unity's full-screen
-    /// interstitial the probe is not in the tree, and reading `.label` would fail the test.
+    /// Prints the hidden `[Ads]` probe if it is reachable.
     private func printDiagnostics(_ tag: String) {
         let probe = app.descendants(matching: .any)["ads.diagnostics"].firstMatch
         if probe.exists {

@@ -86,8 +86,6 @@ final class AppViewModel: ObservableObject {
     @Published var roundEntry: RoundEntrySheet?
     @Published var resultSheet: ResultSheet?
     @Published var undoWindow: UndoWindow?
-    /// True while a full-screen interstitial is up; every BannerSlot hides meanwhile.
-    @Published private(set) var isShowingInterstitial = false
     /// Past round opened from the scoreboard history.
     @Published var reviewSheet: ResultSheet?
     @Published var errorMessage: String?
@@ -141,9 +139,6 @@ final class AppViewModel: ObservableObject {
         self.reviewPrompt.seedIfNeeded(existingFinishedSessionCount: Self.finishedPlayableCount(in: self.model))
         self.ads.adsRemoved = self.model.data.adsRemoved
         MotionSettings.enabled = self.model.data.chaoAnimationEnabled
-        if !self.model.data.adsRemoved {
-            self.ads.preloadInterstitial()
-        }
     }
 
     var showBanner: Bool { !model.data.adsRemoved }
@@ -167,7 +162,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func isReviewPromptEligible() -> Bool {
-        !isShowingInterstitial && reviewPrompt.shouldRequestReview(currentVersion: Self.marketingVersion)
+        reviewPrompt.shouldRequestReview(currentVersion: Self.marketingVersion)
     }
 
     func markReviewPromptShown() {
@@ -250,16 +245,8 @@ final class AppViewModel: ObservableObject {
         path = []
     }
 
-    /// Called after the 完場 confirm. May show one skippable interstitial first
-    /// (see `AppModel.shouldShowFinishInterstitial`).
+    /// Called after the 完場 confirm.
     func finishCurrentSession() async {
-        if model.shouldShowFinishInterstitial() {
-            _ = await presentInterstitial()
-            model.recordInterstitialShown()
-            if !model.data.adsRemoved {
-                ads.preloadInterstitial()
-            }
-        }
         do {
             try model.finishCurrentSession()
             if let session = model.currentSession, session.session.roundsCompleted >= 1 {
@@ -275,24 +262,10 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    private func presentInterstitial() async -> Bool {
-        isShowingInterstitial = true
-        defer { isShowingInterstitial = false }
-        return await ads.showInterstitialIfReady()
-    }
-
     // MARK: - Round entry
 
     func startEnteringRound() async {
         guard let current = model.currentSession, !current.isFinished else { return }
-        if model.shouldShowInterstitial() {
-            _ = await presentInterstitial()
-            model.recordInterstitialShown()
-            persist()
-            if !model.data.adsRemoved {
-                ads.preloadInterstitial()
-            }
-        }
         lastCommitted = nil
         roundEntry = RoundEntrySheet(
             mode: .new,
@@ -526,9 +499,6 @@ final class AppViewModel: ObservableObject {
         guard model.data.adsRemoved != entitled else { return }
         model.setAdsRemoved(entitled)
         persist()
-        if !entitled {
-            ads.preloadInterstitial()
-        }
     }
 
     func syncPurchasesFromStore() {

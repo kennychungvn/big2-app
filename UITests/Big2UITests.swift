@@ -1,7 +1,7 @@
 import XCTest
 
 /// End-to-end flow on a real simulator. Launches with `-uiTesting` so the app starts from
-/// empty data, shows a closable stand-in interstitial after round 5, and uses the stub store.
+/// empty data, and uses the stub store.
 /// Screenshots are attached with `.keepAlways` and exported by CI.
 final class Big2UITests: XCTestCase {
 
@@ -125,16 +125,6 @@ final class Big2UITests: XCTestCase {
         XCTAssertTrue(key.waitForExistence(timeout: 8), "number pad key \(digit) not found")
         waitUntil { key.isHittable }
         key.tap()
-    }
-
-    /// The 完場 interstitial shows only if no other ad played in the last 3 minutes.
-    private func closeFinishInterstitialIfShown() {
-        let close = app.descendants(matching: .any)["interstitial.close"].firstMatch
-        if close.waitForExistence(timeout: 4) {
-            assertNoBanner("finish-interstitial")
-            snap("finish-interstitial")
-            close.tap()
-        }
     }
 
     /// Enters one round, seat by seat (0 = 贏), and waits for the result overlay.
@@ -290,12 +280,11 @@ final class Big2UITests: XCTestCase {
         assertBanner("scoreboard-5-rounds")
         snap("scoreboard-5-rounds")
 
-        // Interstitial stand-in before round 6
+        // Round 6: no interstitial (removed in 2.1 r3); entry opens immediately.
         tap("scoreboard.addRound")
-        element("interstitial.close", timeout: 10)
-        assertNoBanner("interstitial")
-        snap("interstitial")
-        tap("interstitial.close")
+        XCTAssertFalse(app.descendants(matching: .any)["interstitial.close"].waitForExistence(timeout: 1.5))
+        element("entry.title", timeout: 10)
+        snap("scoreboard-after-5-rounds-no-interstitial")
 
         // Round 6, then undo it from the result screen
         enterRound([13, 0, 2, 9])
@@ -311,9 +300,8 @@ final class Big2UITests: XCTestCase {
         XCTAssertEqual(label("scoreboard.title"), "打咗 5 局")
         assertTotals(["+238", "−54", "−54", "−130"])
 
-        // Round 6 again (no second interstitial), close with 下一局; 撤回 lingers on the scoreboard
+        // Round 6 again, close with 下一局; 撤回 lingers on the scoreboard
         tap("scoreboard.addRound")
-        XCTAssertFalse(app.descendants(matching: .any)["interstitial.close"].waitForExistence(timeout: 1.5))
         enterRound([13, 0, 2, 9])
         // The scoreboard toast only lasts 5s. Assert it right after 下一局;
         // waitForScoreboard()'s CI polling can eat the whole window (it took 5.6s
@@ -357,7 +345,6 @@ final class Big2UITests: XCTestCase {
         XCTAssertTrue(element("scoreboard.finish").exists, "cancel keeps the session open")
         tap("scoreboard.finish")
         app.alerts.firstMatch.buttons["完場"].tap()
-        closeFinishInterstitialIfShown()
 
         // Final
         element("final.title")
@@ -469,7 +456,6 @@ final class Big2UITests: XCTestCase {
             let alert = app.alerts.firstMatch
             XCTAssertTrue(alert.waitForExistence(timeout: 5))
             alert.buttons["完場"].tap()
-            closeFinishInterstitialIfShown()
             element("final.title")
             RunLoop.current.run(until: Date().addingTimeInterval(1.0))
             snap("final")
@@ -581,11 +567,8 @@ final class Big2UITests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         snap("finish-confirm")
         alert.buttons["結束"].tap()
-        // First ad of this session, 1 round played → the 完場 interstitial shows.
-        element("interstitial.close")
-        assertNoBanner("finish-interstitial")
-        snap("finish-interstitial")
-        tap("interstitial.close")
+        // 完場 goes straight to the final screen (no interstitial).
+        XCTAssertFalse(app.descendants(matching: .any)["interstitial.close"].waitForExistence(timeout: 1.5))
         element("final.title")
         XCTAssertTrue(label("final.rank.1").contains("阿強"))
         assertBanner("final")

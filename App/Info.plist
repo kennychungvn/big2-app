@@ -29,8 +29,6 @@
 	<string>800457965</string>
 	<key>UnityBannerPlacementID</key>
 	<string>Automatic_Banner</string>
-	<key>UnityInterstitialPlacementID</key>
-	<string>Automatic_Interstitial</string>
 	<!-- App Tracking Transparency prompt (shown once, before the first Unity Ads request). -->
 	<key>NSUserTrackingUsageDescription</key>
 	<string>本 App 會使用此識別碼為您提供更相關的廣告。選擇「不允許」不會影響任何計分功能。</string>

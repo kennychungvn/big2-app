@@ -3,8 +3,8 @@ import UIKit
 import AppCore
 
 /// Hidden 「購買紀錄 (debug)」 screen: long-press the version number in 設定.
-/// Lists the last StoreKit events (StoreEventLog) so a tester can copy and send them.
-/// Not localised on purpose (debug only).
+/// Lists the last StoreKit events (StoreEventLog) and `[Ads]` lines so a tester can
+/// copy and send them. Not localised on purpose (debug only).
 struct StoreDebugLogView: View {
     @Environment(\.appTheme) private var theme
     @State private var events: [StoreEvent] = []
@@ -23,7 +23,9 @@ struct StoreDebugLogView: View {
                 Button {
                     UIPasteboard.general.string = StoreEventLog.shared.exportText(
                         header: "鋤大D計分 store log · \(StoreKitStoreManager.environmentSummary)"
-                    )
+                    ) + "\n\n--- Ads ---\n" + (AdsDiagnostics.shared.exportText.isEmpty
+                        ? "(no ads lines)"
+                        : AdsDiagnostics.shared.exportText)
                     copied = true
                 } label: {
                     Text(verbatim: copied ? "已複製" : "複製全部")
@@ -60,6 +62,20 @@ struct StoreDebugLogView: View {
                 }
             } header: {
                 Text(verbatim: "最新喺最上（最多 \(StoreEventLog.defaultLimit) 條）")
+            }
+
+            Section {
+                let ads = AdsDiagnostics.shared.exportText
+                if ads.isEmpty {
+                    Text(verbatim: "未有 Ads 紀錄")
+                        .foregroundColor(Color(theme.secondaryText))
+                } else {
+                    Text(verbatim: ads)
+                        .font(.system(size: 13, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+            } header: {
+                Text(verbatim: "Ads")
             }
         }
         .scrollContentBackground(.hidden)

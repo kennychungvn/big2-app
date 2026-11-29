@@ -16,9 +16,9 @@ enum AdConfig {
     }
 
     /// Placement (Ad Unit) IDs from the Unity Monetization dashboard. Per app in Info.plist
-    /// (`UnityBannerPlacementID`, `UnityInterstitialPlacementID`); `UnityAdsPlacements` otherwise.
-    /// CI run 46184771452 used `Banner_iOS` / `Interstitial_iOS` and got 52102 "Placement not
-    /// found": the dashboard's Ad Units are `Automatic_Banner` / `Automatic_Interstitial`.
+    /// (`UnityBannerPlacementID`); `UnityAdsPlacements` otherwise.
+    /// CI run 46184771452 used `Banner_iOS` and got 52102 "Placement not found":
+    /// the dashboard's Ad Unit is `Automatic_Banner`.
     static var bannerPlacementID: String {
         if let override = uiTestBannerPlacementOverride { return override }
         return infoString("UnityBannerPlacementID") ?? UnityAdsPlacements.banner
@@ -32,10 +32,6 @@ enum AdConfig {
         guard let index = args.firstIndex(of: "-uiTestBannerPlacement"),
               args.indices.contains(index + 1) else { return nil }
         return args[index + 1]
-    }
-
-    static var interstitialPlacementID: String {
-        infoString("UnityInterstitialPlacementID") ?? UnityAdsPlacements.interstitial
     }
 
     private static func infoString(_ key: String) -> String? {
@@ -76,8 +72,7 @@ enum AdConfig {
     // MARK: UI tests
 
     /// `-uiTestAds`: UI tests skip the real SDK and the ATT prompt, and keep the
-    /// placeholder banner (`banner`) and the closable stand-in interstitial
-    /// (`interstitial.title` / `interstitial.close`).
+    /// placeholder banner (`banner`).
     static var usesStubAds: Bool {
         ProcessInfo.processInfo.arguments.contains("-uiTestAds")
     }

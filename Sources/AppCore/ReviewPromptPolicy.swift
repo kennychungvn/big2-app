@@ -5,7 +5,7 @@ import Foundation
 public enum ReviewPromptPolicy: Sendable {
     public static let minimumCompletedGames = 3
 
-    /// Short wait after the settlement screen is up, so the prompt is not on top of an interstitial.
+    /// Short wait after the settlement screen is up, so the prompt is not on top of the transition.
     public static let settlementDelayNanoseconds: UInt64 = 1_200_000_000
 
     public static let completedGameCountKey = "reviewPrompt.completedGameCount"

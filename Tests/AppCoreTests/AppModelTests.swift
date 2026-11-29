@@ -138,33 +138,6 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.data.sessions.first?.session.players, names)
     }
 
-    func testInterstitialAfterEveryFiveRoundsRespectsAdsRemoved() throws {
-        var (model, clock) = try model()
-        XCTAssertFalse(model.shouldShowInterstitial(clock: clock))
-        for _ in 0..<4 {
-            try model.addRound(cardsLeft: [0, 1, 1, 1], clock: clock)
-            XCTAssertFalse(model.shouldShowInterstitial(clock: clock))
-        }
-        try model.addRound(cardsLeft: [0, 1, 1, 1], clock: clock)
-        XCTAssertTrue(model.shouldShowInterstitial(clock: clock))
-
-        model.setAdsRemoved(true)
-        XCTAssertFalse(model.shouldShowInterstitial(clock: clock))
-        model.setAdsRemoved(false)
-        XCTAssertTrue(model.shouldShowInterstitial(clock: clock))
-
-        model.recordInterstitialShown(clock: clock)
-        XCTAssertFalse(model.shouldShowInterstitial(clock: clock))
-
-        for _ in 0..<5 {
-            try model.addRound(cardsLeft: [0, 1, 1, 1], clock: clock)
-        }
-        clock.advance(by: 179)
-        XCTAssertFalse(model.shouldShowInterstitial(clock: clock))
-        clock.advance(by: 1)
-        XCTAssertTrue(model.shouldShowInterstitial(clock: clock))
-    }
-
     func testHistoryRowsAreNewestFirst() throws {
         var (model, _) = try model()
         try model.addRound(cardsLeft: [0, 1, 1, 1])
@@ -203,45 +176,9 @@ final class ScoreboardTitleTests: XCTestCase {
         try model.finishCurrentSession()
         XCTAssertTrue(try XCTUnwrap(model.currentSession).isFinished)
     }
-}
-
-final class FinishInterstitialTests: XCTestCase {
-    private let names = ["阿明", "Kenny", "阿強", "阿May"]
 
     func testRegionScoringModes() {
         XCTAssertEqual(InterfaceRegion.hongKong.defaultScoringMode, .pairwise)
         XCTAssertEqual(InterfaceRegion.taiwan.defaultScoringMode, .winnerTakesAll)
-    }
-
-    func testFinishInterstitialGating() throws {
-        let clock = MutableClock(Date(timeIntervalSince1970: 1_700_000_000))
-        var model = AppModel()
-        _ = try model.startNewSession(players: names, chaoTable: .hongKongDefault, clock: clock)
-        XCTAssertFalse(model.shouldShowFinishInterstitial(clock: clock), "no rounds → skip")
-
-        _ = try model.addRound(cardsLeft: [0, 3, 8, 13], clock: clock)
-        XCTAssertTrue(model.shouldShowFinishInterstitial(clock: clock), "1 round, nothing shown yet")
-
-        model.recordInterstitialShown(clock: clock)
-        clock.advance(by: 179)
-        XCTAssertFalse(model.shouldShowFinishInterstitial(clock: clock), "within 3 minutes of the last ad")
-        clock.advance(by: 1)
-        XCTAssertTrue(model.shouldShowFinishInterstitial(clock: clock), "gap of 3 minutes reached")
-
-        model.setAdsRemoved(true)
-        XCTAssertFalse(model.shouldShowFinishInterstitial(clock: clock), "ads removed")
-    }
-
-    func testRoundFiveInterstitialBlocksFinishInterstitialForThreeMinutes() throws {
-        let clock = MutableClock(Date(timeIntervalSince1970: 1_700_000_000))
-        var model = AppModel()
-        _ = try model.startNewSession(players: names, chaoTable: .hongKongDefault, clock: clock)
-        for _ in 0..<5 { _ = try model.addRound(cardsLeft: [0, 3, 8, 13], clock: clock) }
-        XCTAssertTrue(model.shouldShowInterstitial(clock: clock))
-        model.recordInterstitialShown(clock: clock)
-        clock.advance(by: 60)
-        XCTAssertFalse(model.shouldShowFinishInterstitial(clock: clock))
-        clock.advance(by: 120)
-        XCTAssertTrue(model.shouldShowFinishInterstitial(clock: clock))
     }
 }

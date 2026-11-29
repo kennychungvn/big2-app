@@ -13,12 +13,15 @@ import AppCore
 /// The slot clips, so the ad never overflows onto bottom buttons.
 /// With 移除廣告 bought, `BannerSlot` collapses the 60pt band (220 ms when motion is on).
 
-/// One long-lived banner, loaded once after `UnityAds.initialize`. It lives in a small
-/// overlay `UIWindow` pinned to the bottom of the screen, so presenting 新開一場 never
-/// re-parents the ad view and never starts a second web view (the 2.0 hang fixes: a
-/// re-parented or second banner stalled the main thread while typing). Each screen still
-/// reserves a 60 pt slot with the suit placeholder until an ad is in; the overlay sits on
-/// top and is hidden on load failure, no-fill, 移除廣告, an interstitial, or the keyboard.
+/// One long-lived banner, loaded once after `UnityAds.initialize`. It lives in a
+/// full-screen overlay `UIWindow` (passthrough hits outside the 320×50 ad) so presenting
+/// 新開一場 never re-parents the ad view and never starts a second web view (the 2.0 hang
+/// fixes). The window is full-screen and the ad is pinned to the *safe-area* bottom:
+/// Unity will not render banner content outside the safe area, and a short window sitting
+/// in the home-indicator band showed no banner on device in TestFlight 120 (simulator was
+/// fine; interstitials, which use a full-screen VC, still showed). Each screen still
+/// reserves a 60 pt slot with the suit placeholder until an ad is in; the overlay is
+/// hidden on load failure, no-fill, 移除廣告, or the keyboard.
 @MainActor
 final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDelegate {
     static let shared = SharedBannerController()
@@ -75,8 +78,8 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
         requestLoadIfAllowed()
     }
 
-    /// Hide the overlay (and its touch target) while ads are removed or an
-    /// interstitial is on screen. The reserved slot still collapses on its own.
+    /// Hide the overlay (and its touch target) while ads are removed.
+    /// The reserved slot still collapses on its own.
     func setOverlayHidden(_ hidden: Bool) {
         overlayHidden = hidden
         if !hidden {
@@ -126,7 +129,7 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
         guard prepared, !didRequestLoad, !keyboardVisible, !nameEntryVisible else { return }
         didRequestLoad = true
         isLoadInFlight = true
-        AdsDiagnostics.log("Banner load requested")
+        AdsDiagnostics.log("Banner load requested placement=\(AdConfig.bannerPlacementID) size=\(Int(AdConfig.bannerSize.width))x\(Int(AdConfig.bannerSize.height)) testMode=\(AdConfig.isUsingTestAds)")
         let configuration = UADSBannerLoadConfigurationBuilder(
             placementId: AdConfig.bannerPlacementID,
             bannerSize: AdConfig.bannerSize,
@@ -153,7 +156,7 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
 
     /// A retry goes through `requestLoadIfAllowed`, so it never starts while the keyboard
     /// or the name-entry sheet is up (it then waits for them to close, as the first load does),
-    /// and not while ads are hidden (Remove Ads / interstitial on screen).
+    /// and not while ads are hidden (Remove Ads).
     private func scheduleRetryAfterFailure() {
         guard failedLoadRetries < Self.maxFailedLoadRetries else { return }
         let delay = 30.0 * pow(2.0, Double(failedLoadRetries))
@@ -186,6 +189,7 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
         AdsDiagnostics.log("Banner received ad (waiting for first render)")
         styleAdView(view)
         view.alpha = 0
+        view.isUserInteractionEnabled = false
         adLoaded = true
         // Window up (the view must be on screen to render), view transparent: the suit
         // placeholder under it stays visible until the first render.
@@ -222,6 +226,7 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
         AdsDiagnostics.log("Banner revealed (\(reason))")
         hasAd = true
         let view = ad.view
+        view.isUserInteractionEnabled = true
         if MotionSettings.enabled, !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: Self.revealFadeSeconds, delay: 0, options: [.curveEaseOut]) {
                 view.alpha = 1
@@ -242,8 +247,8 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
         requestLoadIfAllowed()
     }
 
-    /// Hide the overlay for 移除廣告 / interstitials, while the keyboard is up,
-    /// or while the name-entry sheet is up and there is not yet a filled ad.
+    /// Hide the overlay for 移除廣告, while the keyboard is up,
+    /// or while a load has not yet returned a banner view.
     private var shouldHideOverlay: Bool {
         overlayHidden || keyboardVisible || !adLoaded
     }
@@ -258,32 +263,43 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
             applyOverlayVisibility()
             return
         }
-        guard let scene = Self.activeWindowScene() else { return }
+        guard let scene = Self.activeWindowScene() else {
+            AdsDiagnostics.log("Banner overlay: no window scene yet; retrying")
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                self?.installOverlayIfNeeded()
+            }
+            return
+        }
         let screen = scene.coordinateSpace.bounds
-        let safeBottom = scene.windows.first(where: \.isKeyWindow)?.safeAreaInsets.bottom
-            ?? scene.windows.first?.safeAreaInsets.bottom
-            ?? 0
-        let height = Self.slotHeight + safeBottom
+        // Full-screen window: Unity does not render banners outside the safe area.
+        // TestFlight 120 used a short window in the home-indicator band; the banner
+        // never appeared on a real iPhone, while the same code filled on the simulator.
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: screen.height - height, width: screen.width, height: height)
+        window.frame = screen
         // Above sheets in the main window, below alerts and the keyboard.
         window.windowLevel = UIWindow.Level.alert - 1
         window.backgroundColor = .clear
         window.isOpaque = false
         let host = UIViewController()
-        host.view.backgroundColor = .clear
+        let passthrough = BannerPassthroughView()
+        passthrough.backgroundColor = .clear
+        host.view = passthrough
         window.rootViewController = host
         container.translatesAutoresizingMaskIntoConstraints = false
         host.view.addSubview(container)
         NSLayoutConstraint.activate([
             container.leadingAnchor.constraint(equalTo: host.view.leadingAnchor),
             container.trailingAnchor.constraint(equalTo: host.view.trailingAnchor),
-            container.topAnchor.constraint(equalTo: host.view.topAnchor, constant: Self.verticalPadding),
+            container.bottomAnchor.constraint(
+                equalTo: host.view.safeAreaLayoutGuide.bottomAnchor,
+                constant: -Self.verticalPadding
+            ),
             container.heightAnchor.constraint(equalToConstant: Self.slotHeight - Self.verticalPadding * 2),
         ])
         overlayWindow = window
         applyOverlayVisibility()
-        AdsDiagnostics.log("Banner overlay window installed")
+        AdsDiagnostics.log("Banner overlay window installed frame=\(Int(screen.width))x\(Int(screen.height))")
     }
 
     private func observeKeyboard() {
@@ -333,6 +349,14 @@ final class SharedBannerController: NSObject, ObservableObject, UADSBannerAdDele
             self.hasAd = false
             self.applyOverlayVisibility()
         }
+    }
+}
+
+/// Clear window root: touches outside the banner container fall through to the app window.
+private final class BannerPassthroughView: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let result = super.hitTest(point, with: event)
+        return result === self ? nil : result
     }
 }
 
@@ -470,7 +494,7 @@ struct BannerAdContainer: View {
 /// Sheets cover the root slot, so each still reserves the 60pt band. The live
 /// banner lives in a window-level overlay aligned with that band, so opening
 /// 新開一場 never re-parents a web view and never starts a second ad request.
-/// Hidden while an interstitial is showing (instant). After 移除廣告,
+/// After 移除廣告,
 /// the 60pt band collapses to 0 over 220 ms when 動畫效果 is on and Reduce Motion
 /// is off; otherwise it collapses instantly.
 /// SuitPatternRow stays static — only the slot height animates, once.
@@ -487,9 +511,8 @@ struct BannerSlot: View {
     @State private var holdsContent = true
 
     var body: some View {
-        let hideForInterstitial = vm.isShowingInterstitial
         ZStack(alignment: .top) {
-            if holdsContent && !hideForInterstitial {
+            if holdsContent {
                 // 2.0 ad band: `adband` fill + 1pt `line` hairline. No content animation.
                 BannerAdContainer(adsRemoved: false, kind: kind)
                     .padding(.vertical, 5)
@@ -500,14 +523,12 @@ struct BannerSlot: View {
                     }
             }
         }
-        .frame(height: hideForInterstitial ? 0 : height)
+        .frame(height: height)
         .frame(maxWidth: .infinity)
         .clipped()
         .onAppear {
             applyAdsRemoved(vm.model.data.adsRemoved, animated: false)
-            SharedBannerController.shared.setOverlayHidden(
-                vm.model.data.adsRemoved || hideForInterstitial
-            )
+            SharedBannerController.shared.setOverlayHidden(vm.model.data.adsRemoved)
             if kind == .sheet {
                 SharedBannerController.shared.setNameEntryVisible(true)
             }
@@ -519,10 +540,7 @@ struct BannerSlot: View {
         }
         .onChange(of: vm.model.data.adsRemoved) { removed in
             applyAdsRemoved(removed, animated: true)
-            SharedBannerController.shared.setOverlayHidden(removed || vm.isShowingInterstitial)
-        }
-        .onChange(of: vm.isShowingInterstitial) { showing in
-            SharedBannerController.shared.setOverlayHidden(vm.model.data.adsRemoved || showing)
+            SharedBannerController.shared.setOverlayHidden(removed)
         }
         .onChange(of: height) { newHeight in
             if newHeight < 0.5 { holdsContent = false }

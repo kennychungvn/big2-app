@@ -212,13 +212,9 @@ final class FormattingAndDraftTests: XCTestCase {
         XCTAssertTrue(purchased)
         XCTAssertTrue(store.adsRemoved)
 
-        let ads = MockAdManager(isInterstitialReady: true)
-        let shown = await ads.showInterstitialIfReady()
-        XCTAssertTrue(shown)
-        XCTAssertEqual(ads.showCount, 1)
+        let ads = MockAdManager()
+        XCTAssertFalse(ads.adsRemoved)
         ads.adsRemoved = true
-        ads.isInterstitialReady = true
-        let skipped = await ads.showInterstitialIfReady()
-        XCTAssertFalse(skipped)
+        XCTAssertTrue(ads.adsRemoved)
     }
 }

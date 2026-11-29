@@ -415,7 +415,7 @@ struct FinalView: View {
     }
 
     /// Native App Store review prompt after the 3rd 完場, once the settlement screen is up.
-    /// Skipped when opening a past game from history, during UI tests, or if an interstitial is still up.
+    /// Skipped when opening a past game from history, or during UI tests.
     private func offerReviewIfNeeded() async {
         guard vm.consumePendingReviewPrompt(for: sessionID) else { return }
         try? await Task.sleep(nanoseconds: ReviewPromptPolicy.settlementDelayNanoseconds)

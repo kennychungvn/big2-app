@@ -96,8 +96,7 @@ final class DaLaoErUITests: XCTestCase {
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         alert.buttons["結束"].tap()
-        let close = app.descendants(matching: .any)["interstitial.close"].firstMatch
-        if close.waitForExistence(timeout: 4) { close.tap() }
+        XCTAssertFalse(app.descendants(matching: .any)["interstitial.close"].waitForExistence(timeout: 1.5))
         element("final.title")
         RunLoop.current.run(until: Date().addingTimeInterval(1.0))
         assertNoHongKongWording(on: "final-ledger")
@@ -144,8 +143,7 @@ final class DaLaoErUITests: XCTestCase {
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         alert.buttons["結束"].tap()
-        let close = app.descendants(matching: .any)["interstitial.close"].firstMatch
-        if close.waitForExistence(timeout: 4) { close.tap() }
+        XCTAssertFalse(app.descendants(matching: .any)["interstitial.close"].waitForExistence(timeout: 1.5))
         element("final.title")
         RunLoop.current.run(until: Date().addingTimeInterval(1.0))
         assertNoHongKongWording(on: "final-classic")

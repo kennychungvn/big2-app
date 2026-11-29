@@ -148,39 +148,6 @@ public struct AppModel: Equatable, Sendable {
         data.sessions[index].updatedAt = now
     }
 
-    public func shouldShowInterstitial(clock: any Clock = SystemClock()) -> Bool {
-        guard !data.adsRemoved else { return false }
-        guard let session = currentSession?.session else { return false }
-        return session.shouldShowInterstitial(
-            beforeStartingRound: session.roundsCompleted + 1,
-            clock: clock
-        )
-    }
-
-    /// One skippable interstitial when entering the 完場 screen, after confirming 完場.
-    /// Skipped when ads are removed, when the session has no rounds, or when another
-    /// interstitial was shown less than the session's minimum gap (3 minutes) ago.
-    public func shouldShowFinishInterstitial(clock: any Clock = SystemClock()) -> Bool {
-        guard !data.adsRemoved else { return false }
-        guard let session = currentSession?.session, session.roundsCompleted >= 1 else { return false }
-        if let lastShown = session.lastInterstitialShownAt,
-           clock.now.timeIntervalSince(lastShown) < session.interstitialMinimumInterval {
-            return false
-        }
-        return true
-    }
-
-    public mutating func recordInterstitialShown(clock: any Clock = SystemClock()) {
-        guard currentSessionID != nil else { return }
-        do {
-            try mutateCurrent(clock: clock) { session in
-                session.recordInterstitialShown(clock: clock)
-            }
-        } catch {
-            return
-        }
-    }
-
     /// Draft for 新開一場 in `region`. Someone who has never started a session gets the
     /// region's first-time 炒法; otherwise the last-used table is prefilled.
     public func newSessionDraft(region: InterfaceRegion) -> NewSessionDraft {

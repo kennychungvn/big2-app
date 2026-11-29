@@ -46,7 +46,7 @@ struct ScoreboardView: View {
             Button(tr("取消"), role: .cancel) {}
             Button(tr("完場|nav"), role: .destructive) {
                 Task {
-                    // Let the alert finish dismissing before the interstitial / navigation.
+                    // Let the alert finish dismissing before navigation.
                     try? await Task.sleep(nanoseconds: 400_000_000)
                     await vm.finishCurrentSession()
                 }

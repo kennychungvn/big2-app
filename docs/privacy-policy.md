@@ -2,7 +2,7 @@
 
 **鋤大D計分** (Big Two Scoring)
 
-Last updated: 29 November 2026 (draft for 2.1, not yet published) / 更新日期：2026年11月29日（2.1 草稿，未發佈）
+Last updated: 29 November 2026 (draft for 2.1 r3, banner only, not yet published) / 更新日期：2026年11月29日（2.1 r3 草稿，只保留橫額，未發佈）
 
 This policy is provided in English and Traditional Chinese. If there is a conflict, the Traditional Chinese version is intended for Hong Kong users and should be read together with the English text.
 
@@ -24,7 +24,7 @@ The app does not require registration or a user account. We do not ask you to cr
 Player names, scores, session history, and settings (for example, interface region and animation preferences) are stored **only on your device**. This information is not uploaded to us. If you delete the app, this data is removed with it, unless iOS has a backup you control (for example, iCloud device backup). We do not run our own iCloud sync for this data.
 
 ### Advertising (Unity Ads)
-If you have not purchased “Remove Ads”, the app shows a banner and, after every 5 completed rounds, may show a skippable interstitial when you tap 「入今局」. Advertisements are provided by **Unity Ads** (Unity Technologies). Unity may collect device identifiers (the advertising identifier only if you allow tracking), an SDK-assigned user ID, IP-based approximate (country-level) location, device information such as model, language, screen size and connection type, usage and ad-interaction data, purchase tendencies and SDK performance data, to provide, measure and personalise ads, and to detect fraud. How long this data is kept and how it is used is described in [Unity’s Privacy Policy](https://unity.com/legal/privacy-policy) and [Unity Ads privacy information](https://unity.com/legal/game-player-and-app-user-privacy-policy).
+If you have not purchased “Remove Ads”, the app shows a bottom banner advertisement. Advertisements are provided by **Unity Ads** (Unity Technologies). Unity may collect device identifiers (the advertising identifier only if you allow tracking), an SDK-assigned user ID, IP-based approximate (country-level) location, device information such as model, language, screen size and connection type, usage and ad-interaction data, purchase tendencies and SDK performance data, to provide, measure and personalise ads, and to detect fraud. How long this data is kept and how it is used is described in [Unity’s Privacy Policy](https://unity.com/legal/privacy-policy) and [Unity Ads privacy information](https://unity.com/legal/game-player-and-app-user-privacy-policy).
 
 If you purchase Remove Ads, advertising SDKs should not be used to show ads in the app.
 
@@ -61,7 +61,7 @@ Questions about this policy: `enquiry@vcm-inter.com`.
 玩家名稱、分數、場次紀錄同設定（例如地區介面、動畫開關）**只儲喺你部手機**，唔會上傳到我哋度。你刪除 app 之後，呢啲資料會一齊被刪除，除非你自己嘅 iOS 備份（例如 iCloud 裝置備份）保留咗。我哋冇為呢啲資料另外做 iCloud 同步。
 
 ### 廣告（Unity Ads）
-如果你未購買「移除廣告」，app 會顯示橫額廣告；每完成 5 局，喺你撳「入今局」嗰下可能會顯示一則可略過嘅插頁廣告。廣告由 **Unity Ads**（Unity Technologies）提供。Unity 可能會收集裝置識別碼（廣告識別碼只會喺你允許追蹤時先收集）、SDK 指派嘅用戶 ID、按 IP 推算嘅大概位置（國家層面）、裝置資料（例如型號、語言、螢幕大小、網絡類型）、使用同廣告互動資料、購買傾向，以及 SDK 效能資料，用嚟提供、衡量同個人化廣告，以及防止欺詐。資料保留同用途請參閱 [Unity 私隱政策](https://unity.com/legal/privacy-policy) 同 [Unity Ads 私隱資訊](https://unity.com/legal/game-player-and-app-user-privacy-policy)。
+如果你未購買「移除廣告」，app 會喺畫面底部顯示橫額廣告。廣告由 **Unity Ads**（Unity Technologies）提供。Unity 可能會收集裝置識別碼（廣告識別碼只會喺你允許追蹤時先收集）、SDK 指派嘅用戶 ID、按 IP 推算嘅大概位置（國家層面）、裝置資料（例如型號、語言、螢幕大小、網絡類型）、使用同廣告互動資料、購買傾向，以及 SDK 效能資料，用嚟提供、衡量同個人化廣告，以及防止欺詐。資料保留同用途請參閱 [Unity 私隱政策](https://unity.com/legal/privacy-policy) 同 [Unity Ads 私隱資訊](https://unity.com/legal/game-player-and-app-user-privacy-policy)。
 
 如果你已經購買「移除廣告」，app 就唔應該再經廣告 SDK 顯示廣告。
 

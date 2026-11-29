@@ -1,12 +1,11 @@
 import SwiftUI
 import UIKit
-import AppCore
 
 /// Launch switches used by the XCUITest target (`Big2UITests`). None of them are set in normal use.
 ///
 /// - `-uiTesting`: start from empty data and use the stub store so 移除廣告 works without StoreKit.
 /// - `-uiTestAds` (`AdConfig.usesStubAds`): no Unity Ads SDK / ATT at all; the
-///   placeholder banner (`banner`) and the dismissible stand-in interstitial below are used.
+///   placeholder banner (`banner`) is used.
 enum UITestSupport {
     static var isActive: Bool {
         ProcessInfo.processInfo.arguments.contains("-uiTesting")
@@ -33,61 +32,6 @@ enum UITestSupport {
     }
 }
 
-/// Full-screen stand-in for a Unity Ads interstitial so UI tests can see and close it.
-@MainActor
-final class UITestInterstitialAdManager: AdManaging {
-    var adsRemoved: Bool = false
-    var isInterstitialReady: Bool { !adsRemoved }
-
-    func preloadInterstitial() {}
-
-    func showInterstitialIfReady() async -> Bool {
-        guard !adsRemoved, let presenter = Self.topViewController() else { return false }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            var host: UIHostingController<InterstitialStubView>?
-            let view = InterstitialStubView {
-                host?.dismiss(animated: false) { continuation.resume() }
-            }
-            host = UIHostingController(rootView: view)
-            host?.modalPresentationStyle = .fullScreen
-            presenter.present(host!, animated: false)
-        }
-        return true
-    }
-
-    private static func topViewController() -> UIViewController? {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        var controller = scene?.windows.first(where: \.isKeyWindow)?.rootViewController
-        while let presented = controller?.presentedViewController {
-            controller = presented
-        }
-        return controller
-    }
-}
-
-struct InterstitialStubView: View {
-    let onClose: () -> Void
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Color(white: 0.9).ignoresSafeArea()
-            Text("全版廣告（測試）")
-                .font(.system(size: 22, weight: .bold))
-                .foregroundColor(.black)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityIdentifier("interstitial.title")
-            Button(action: onClose) {
-                Text("✕")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundColor(.black)
-                    .frame(width: 44, height: 44)
-            }
-            .accessibilityIdentifier("interstitial.close")
-            .padding(16)
-        }
-    }
-}
-
 /// `[Ads]` log lines. Always NSLog'd; under `-uiTesting` the last lines are also exposed on a
 /// hidden 1 pt element (`ads.diagnostics`) so UI tests can attach them to the result bundle
 /// (the app's own console is not in the xcodebuild log).
@@ -102,10 +46,13 @@ final class AdsDiagnostics: ObservableObject {
         Task { @MainActor in shared.append(message) }
     }
 
+    /// Last log lines, newest last. Always kept (not only under `-uiTesting`) so a
+    /// TestFlight install can show them in the hidden 購買紀錄 (debug) screen.
+    var exportText: String { lines.joined(separator: "\n") }
+
     private func append(_ message: String) {
-        guard UITestSupport.isActive else { return }
         lines.append(message)
-        if lines.count > 30 { lines.removeFirst(lines.count - 30) }
+        if lines.count > 40 { lines.removeFirst(lines.count - 40) }
         text = lines.joined(separator: " | ")
     }
 }

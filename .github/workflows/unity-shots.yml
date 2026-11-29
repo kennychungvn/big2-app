@@ -1,5 +1,5 @@
 # 2.1 design sign-off stills with the real Unity Ads SDK in TEST MODE (Debug, simulator):
-# known-names fixes, Unity test banner, Unity test interstitial, Remove Ads state.
+# known-names fixes, Unity test banner (no interstitial since r3), Remove Ads state.
 # Simulator only. Never archives, signs, or uploads anything.
 name: Unity sign-off stills
 

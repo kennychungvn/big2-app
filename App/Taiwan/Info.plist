@@ -29,8 +29,6 @@
 	<string>800457968</string>
 	<key>UnityBannerPlacementID</key>
 	<string>Automatic_Banner</string>
-	<key>UnityInterstitialPlacementID</key>
-	<string>Automatic_Interstitial</string>
 	<!-- IAP product id. TODO: create this non-consumable in App Store Connect. -->
 	<key>RemoveAdsProductID</key>
 	<string>com.kenny.dalaoer.removeads</string>

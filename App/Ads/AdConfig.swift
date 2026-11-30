@@ -5,7 +5,7 @@ import AppCore
 
 /// Every Unity Ads identifier the app uses. The Game ID is per app and read from Info.plist
 /// (`UnityGameID`: HK 鋤大D計分 800457965, TW 大老二計分 800457968), so each target keeps its
-/// own value without `#if`. Placement IDs default to `UnityAdsPlacements` (Automatic_*).
+/// own value without `#if`. Placement IDs default to `UnityAdsPlacements` (`BP_Banner_iOS`).
 ///
 /// Unity `testMode` is on everywhere except a verified App Store install: Debug, simulator,
 /// dev / Ad Hoc and TestFlight builds only ever get Unity test ads (no revenue, safe to tap).
@@ -17,8 +17,10 @@ enum AdConfig {
 
     /// Placement (Ad Unit) IDs from the Unity Monetization dashboard. Per app in Info.plist
     /// (`UnityBannerPlacementID`); `UnityAdsPlacements` otherwise.
-    /// CI run 46184771452 used `Banner_iOS` and got 52102 "Placement not found":
-    /// the dashboard's Ad Unit is `Automatic_Banner`.
+    /// Unity's dashboard auto-named the Banner placement `BP_Banner_iOS` for
+    /// both games (created 2026-11-30). `Automatic_Banner` returned 52100 no
+    /// fill because no placement existed; the older `Banner_iOS` name (CI run
+    /// 46184771452) returned 52102 "Placement not found".
     static var bannerPlacementID: String {
         if let override = uiTestBannerPlacementOverride { return override }
         return infoString("UnityBannerPlacementID") ?? UnityAdsPlacements.banner

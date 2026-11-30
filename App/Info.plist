@@ -28,7 +28,7 @@
 	<key>UnityGameID</key>
 	<string>800457965</string>
 	<key>UnityBannerPlacementID</key>
-	<string>Automatic_Banner</string>
+	<string>BP_Banner_iOS</string>
 	<!-- App Tracking Transparency prompt (shown once, before the first Unity Ads request). -->
 	<key>NSUserTrackingUsageDescription</key>
 	<string>本 App 會使用此識別碼為您提供更相關的廣告。選擇「不允許」不會影響任何計分功能。</string>
@@ -38,7 +38,7 @@
 	<key>GOOGLE_ANALYTICS_DEFAULT_ALLOW_ANALYTICS_STORAGE</key>
 	<false/>
 	<!-- SKAdNetwork ids: Unity's full partner list, https://skan.mz.unity3d.com/v3/partner/skadnetworks.plist.json
-	     (fetched 2026-11-29, 76 ids; Unity Ads 4dzt52r2t5 first). -->
+	     (re-fetched 2026-11-30, still 76 ids, same set as 2026-11-29; Unity Ads 4dzt52r2t5 first). -->
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict>

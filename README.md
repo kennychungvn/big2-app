@@ -107,7 +107,7 @@ swift test
 
 ## 廣告同內購
 
-- **Banner**：每個主畫面底部有 320×50 Unity Ads 橫額（`Automatic_Banner`），廣告同掣之間有安全距離，減少誤觸。買咗「移除廣告」就唔顯示。全屏插頁廣告已喺 2.1 r3 移除。
+- **Banner**：每個主畫面底部有 320×50 Unity Ads 橫額（`BP_Banner_iOS`），廣告同掣之間有安全距離，減少誤觸。買咗「移除廣告」就唔顯示。全屏插頁廣告已喺 2.1 r3 移除。
 - **內購**：一次性 HK$8 永久無廣告，唔做訂閱。`StoreKitStoreManager` 用 StoreKit 2，有「移除廣告」同「恢復購買」。設定入面仲有炒動畫／震機開關。
 
 上架前要喺 App Store Connect 放私隱政策同使用條款嘅公開連結（Apple 審 IAP 會睇）。草稿已經寫咗喺 `docs/privacy-policy.md` 同 `docs/terms.md`，聯絡電郵係 `enquiry@vcm-inter.com`；公開版本喺 https://kennychungvn.github.io/daidee-site/privacy.html 。設定頁「關於」已經有免責聲明。

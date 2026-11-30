@@ -22,7 +22,7 @@ struct StoreDebugLogView: View {
             Section {
                 Button {
                     UIPasteboard.general.string = StoreEventLog.shared.exportText(
-                        header: "鋤大D計分 store log · \(StoreKitStoreManager.environmentSummary)"
+                        header: "\(AppFlavor.current.displayName) store log · \(StoreKitStoreManager.environmentSummary)"
                     ) + "\n\n--- Ads ---\n" + (AdsDiagnostics.shared.exportText.isEmpty
                         ? "(no ads lines)"
                         : AdsDiagnostics.shared.exportText)

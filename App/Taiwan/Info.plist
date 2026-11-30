@@ -28,7 +28,7 @@
 	<key>UnityGameID</key>
 	<string>800457968</string>
 	<key>UnityBannerPlacementID</key>
-	<string>Automatic_Banner</string>
+	<string>BP_Banner_iOS</string>
 	<!-- IAP product id. TODO: create this non-consumable in App Store Connect. -->
 	<key>RemoveAdsProductID</key>
 	<string>com.kenny.dalaoer.removeads</string>
@@ -46,7 +46,7 @@
 	<key>GOOGLE_ANALYTICS_DEFAULT_ALLOW_ANALYTICS_STORAGE</key>
 	<false/>
 	<!-- SKAdNetwork ids: Unity's full partner list, https://skan.mz.unity3d.com/v3/partner/skadnetworks.plist.json
-	     (fetched 2026-11-29, 76 ids; Unity Ads 4dzt52r2t5 first). -->
+	     (re-fetched 2026-11-30, still 76 ids, same set as 2026-11-29; Unity Ads 4dzt52r2t5 first). -->
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict>

@@ -87,7 +87,9 @@ final class HangUITests: XCTestCase {
         // so bring the keyboard up once, dismiss it, and measure only the stalls after it.
         let warmField = element("setup.name.0", timeout: 30)
         timed("warm-up focus", budget: nil) { warmField.tap() }
-        timed("warm-up dismiss", budget: nil) { warmField.typeText("\n") }
+        // Never typeText unless the field has focus: run 47288414865 failed
+        // warm-up dismiss with "Neither element nor any descendant has keyboard focus".
+        timed("warm-up dismiss", budget: nil) { dismissKeyboardWarmUp(from: warmField) }
         settle(3)
         let warmReportEl = element("hangDetector.report", timeout: 30)
         let warmReport = (warmReportEl.value as? String).flatMap { $0.isEmpty ? nil : $0 }
@@ -223,8 +225,77 @@ final class HangUITests: XCTestCase {
         timings.append(String(format: "%6.2fs  %@", elapsed, step))
         XCTAssertEqual(app.state, .runningForeground, "app not running after: \(step)")
         if let budget {
-            XCTAssertLessThan(elapsed, budget, "UI hang: \(step) took \(elapsed)s")
+            // On CI, 8 s step budgets (type-name, skin-switch taps, probes) are
+            // record-only under HANG_CI_RECORD_ONLY. Still fail at 20 s so a
+            // real hang is caught (Kenny: ignore CI hang-test time limits).
+            let failLimit: TimeInterval = ciRecordOnly ? 20 : budget
+            if ciRecordOnly && elapsed >= budget {
+                print("HANG_STEP_CI_RECORD_ONLY step=\(step) elapsed=\(elapsed)s softLimit=\(budget)s failLimit=\(failLimit)s")
+            }
+            XCTAssertLessThan(elapsed, failLimit, "UI hang: \(step) took \(elapsed)s")
         }
+    }
+
+    /// First-keyboard dismiss on a fresh CI simulator can miss focus after the
+    /// focus tap. Re-tap if needed, dismiss via the return key or a tap away,
+    /// wait for the keyboard to go, and never fail the test here so later
+    /// stalls are still measured.
+    private func dismissKeyboardWarmUp(from field: XCUIElement) {
+        let keyboard = app.keyboards.firstMatch
+        if !hasKeyboardFocus(field, timeout: 8) {
+            print("HANG_WARMUP_REFOCUS setup.name.0 has no keyboard focus; retapping")
+            field.tap()
+            _ = hasKeyboardFocus(field, timeout: 8)
+        }
+        _ = waitForPredicate(NSPredicate(format: "exists == true"), on: keyboard, timeout: 8)
+
+        if keyboard.exists {
+            let returnCandidates = [
+                keyboard.buttons["Return"].firstMatch,
+                keyboard.buttons["return"].firstMatch,
+                keyboard.keys["Return"].firstMatch,
+                keyboard.keys["return"].firstMatch,
+                keyboard.buttons["Done"].firstMatch,
+                keyboard.buttons["完成"].firstMatch,
+            ]
+            if let hit = returnCandidates.first(where: { $0.exists && $0.isHittable }) {
+                print("HANG_WARMUP_DISMISS tapping keyboard return/done")
+                hit.tap()
+            } else if (field.value(forKey: "hasKeyboardFocus") as? Bool) == true {
+                print("HANG_WARMUP_DISMISS typeText newline (field has focus)")
+                field.typeText("\n")
+            } else {
+                print("HANG_WARMUP_DISMISS tapping away; field still has no focus")
+                let hint = app.descendants(matching: .any)["setup.namesHint"].firstMatch
+                if hint.exists {
+                    hint.tap()
+                } else {
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+                }
+            }
+        } else {
+            print("HANG_WARMUP_DISMISS no keyboard visible after focus")
+        }
+
+        if waitForPredicate(NSPredicate(format: "exists == false"), on: keyboard, timeout: 8) {
+            print("HANG_WARMUP_DISMISS keyboard gone")
+        } else {
+            print("HANG_WARMUP_DISMISS keyboard still present; continuing")
+        }
+    }
+
+    private func hasKeyboardFocus(_ field: XCUIElement, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if (field.value(forKey: "hasKeyboardFocus") as? Bool) == true { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return false
+    }
+
+    private func waitForPredicate(_ predicate: NSPredicate, on element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
     }
 
     /// Parses `events=4408e,717e,1627` from the detector report: `e` marks a stall while editing.

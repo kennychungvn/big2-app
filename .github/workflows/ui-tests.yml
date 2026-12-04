@@ -331,6 +331,8 @@ jobs:
       - name: Run HangUITests (Release, SDK demo ads)
         env:
           TEST_RUNNER_HANG_TEST_SDK_ADS: "1"
+          # Live-banner 2 s stall is record-only on CI; still fail at 20 s.
+          TEST_RUNNER_HANG_CI_RECORD_ONLY: "1"
         run: |
           set +e
           if [ "${{ matrix.scheme }}" = "Big2" ]; then T=Big2UITests; else T=DaLaoErUITests; fi

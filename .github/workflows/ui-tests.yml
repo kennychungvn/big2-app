@@ -16,6 +16,7 @@ concurrency:
 jobs:
   ui-tests:
     name: XCUITest (Simulator)
+    if: ${{ false }}  # diagnostic branch: hang controls only
     # macos-latest (arm64) jobs sat unacquired for 15+ min on 2026-11-12; Intel picks them up.
     runs-on: macos-15-intel
     # 120: 7150f91's HK suite ran ~78 min of xcodebuild and the 90 min cap
@@ -164,6 +165,7 @@ jobs:
   # existing HK UI-test job is unchanged. No TestFlight.
   ui-tests-taiwan:
     name: XCUITest DaLaoEr (Simulator)
+    if: ${{ false }}  # diagnostic branch: hang controls only
     runs-on: macos-15-intel
     timeout-minutes: 75
     steps:
@@ -292,7 +294,8 @@ jobs:
   # field and 32.8 s to focus the second. The test and its 8 s limit are unchanged.
   hang-demo-ads:
     name: Hang test demo ads ${{ matrix.scheme }} (Release)
-    runs-on: macos-15
+    # diagnostic branch: macos-15 (arm64) hang jobs were cancelled 'not acquired by runner' 5x on 2026-12-04
+    runs-on: macos-15-intel
     timeout-minutes: 60
     strategy:
       fail-fast: false

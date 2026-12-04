@@ -106,6 +106,49 @@ final class HangUITests: XCTestCase {
         XCTAssertLessThan(editingMax, 2000, "main-thread stall while editing: \(report)")
     }
 
+    /// DIAGNOSTIC CONTROLS (record-only, no stall assertion): the same name-entry flow and
+    /// in-app detector as the live-banner probe, but WITHOUT the live banner. Compares the
+    /// first-keyboard stall with (a) the Unity SDK started but the static placeholder banner,
+    /// and (b) no SDK at all (stub ads). If these stall as long as the live-banner run, the
+    /// stall is the CI simulator / keyboard, not the banner.
+    func testControlSdkPlaceholderNameEntry() throws {
+        try XCTSkipUnless(realAds, "control runs only in the SDK demo-ad hang job")
+        nameEntryControl(mode: "sdk-placeholder", extraArgs: [])
+    }
+
+    func testControlStubAdsNameEntry() throws {
+        try XCTSkipUnless(realAds, "control runs only in the SDK demo-ad hang job")
+        nameEntryControl(mode: "stub-ads", extraArgs: ["-uiTestAds"])
+    }
+
+    private func nameEntryControl(mode: String, extraArgs: [String]) {
+        app = XCUIApplication()
+        app.launchArguments = [
+            "-uiTesting", "-uiTestRealIcon", "-uiTestHangDetector",
+            "-AppleLanguages", isTaiwan ? "(zh-Hant-TW)" : "(zh-Hant-HK)",
+            "-AppleLocale", isTaiwan ? "zh_TW" : "zh_HK",
+            "-skin", "classic",
+        ] + extraArgs
+        app.launch()
+        dismissSystemAlerts(wait: 1)
+        settle(8)
+        openNameEntryFromHome(budget: nil)
+        for (index, name) in ["小明", "阿強", "小美", "志明"].enumerated() {
+            let field = element("setup.name.\(index)", timeout: 30)
+            timed("control \(mode) focus name \(index)", budget: nil) { field.tap() }
+            timed("control \(mode) type name \(index)", budget: nil) { field.typeText(name + "\n") }
+        }
+        settle(1)
+        let reportEl = element("hangDetector.report", timeout: 30)
+        let report = (reportEl.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? reportEl.label
+        print("HANG_DETECTOR_CONTROL mode=\(mode) \(report)")
+        let attachment = XCTAttachment(string: "mode=\(mode) \(report)")
+        attachment.name = "hang-detector-control-\(mode)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertFalse(report.isEmpty, "no hang detector report (\(mode))")
+    }
+
     private func run(skin: String) {
         app = XCUIApplication()
         var args = [

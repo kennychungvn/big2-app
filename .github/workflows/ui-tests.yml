@@ -292,7 +292,9 @@ jobs:
   # field and 32.8 s to focus the second. The test and its 8 s limit are unchanged.
   hang-demo-ads:
     name: Hang test demo ads ${{ matrix.scheme }} (Release)
-    runs-on: macos-15
+    # macos-15 (arm64) hang jobs were never acquired on 2026-12-04 (run 47256535327 x3 attempts);
+    # Intel acquires them (control run 47276305975).
+    runs-on: macos-15-intel
     timeout-minutes: 60
     strategy:
       fail-fast: false

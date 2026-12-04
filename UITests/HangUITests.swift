@@ -71,6 +71,20 @@ final class HangUITests: XCTestCase {
         // (57c5eaa recording: empty home still on screen). The CTA itself does
         // not move, and the overlay is only the bottom 60 pt slot.
         openNameEntryFromHome(budget: nil)
+        // Keyboard warm-up. The first keyboard presentation in a fresh simulator loads the
+        // keyboard / text-input stack and stalls the main thread for seconds on CI VMs with
+        // or without a live banner (HK control run 47276305975: stub ads and placeholder-only
+        // runs stalled 6.6 s / 9.4 s on the first focus). That is simulator cost, not the app,
+        // so bring the keyboard up once, dismiss it, and measure only the stalls after it.
+        let warmField = element("setup.name.0", timeout: 30)
+        timed("warm-up focus", budget: nil) { warmField.tap() }
+        timed("warm-up dismiss", budget: nil) { warmField.typeText("\n") }
+        settle(3)
+        let warmReportEl = element("hangDetector.report", timeout: 30)
+        let warmReport = (warmReportEl.value as? String).flatMap { $0.isEmpty ? nil : $0 }
+            ?? warmReportEl.label
+        let warmEventCount = Self.events(in: warmReport).count
+        print("HANG_DETECTOR_WARMUP \(warmReport)")
         let names = ["小明", "阿強", "小美", "志明"]
         for (index, name) in names.enumerated() {
             let field = element("setup.name.\(index)", timeout: 30)
@@ -101,9 +115,12 @@ final class HangUITests: XCTestCase {
         attachment.name = "hang-detector"
         attachment.lifetime = .keepAlways
         add(attachment)
-        let editingMax = Self.intValue("maxEditingMs", in: report) ?? 0
+        // Stalls recorded during the warm-up (first keyboard load) are reported but not judged.
+        let measured = Self.events(in: report).dropFirst(warmEventCount).filter(\.editing)
+        let editingMax = measured.map(\.ms).max() ?? 0
+        print("HANG_DETECTOR_MEASURED warmupEvents=\(warmEventCount) measuredEditingMax=\(editingMax) full=\(report)")
         // Keyboard presentation can hitch a few hundred ms; a user-visible freeze is seconds.
-        XCTAssertLessThan(editingMax, 2000, "main-thread stall while editing: \(report)")
+        XCTAssertLessThan(editingMax, 2000, "main-thread stall while editing (after keyboard warm-up): \(report)")
     }
 
     private func run(skin: String) {
@@ -192,6 +209,16 @@ final class HangUITests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground, "app not running after: \(step)")
         if let budget {
             XCTAssertLessThan(elapsed, budget, "UI hang: \(step) took \(elapsed)s")
+        }
+    }
+
+    /// Parses `events=4408e,717e,1627` from the detector report: `e` marks a stall while editing.
+    private static func events(in report: String) -> [(ms: Int, editing: Bool)] {
+        guard let part = report.split(separator: " ").first(where: { $0.hasPrefix("events=") }) else { return [] }
+        return part.dropFirst("events=".count).split(separator: ",").compactMap { item in
+            let editing = item.hasSuffix("e")
+            guard let ms = Int(editing ? item.dropLast() : item[...]) else { return nil }
+            return (ms, editing)
         }
     }
 

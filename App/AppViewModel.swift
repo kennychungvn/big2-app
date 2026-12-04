@@ -17,7 +17,7 @@ struct RoundEntrySheet: Identifiable, Equatable {
 
     enum Mode: Equatable {
         case new
-        case edit(roundIndex: Int, previousCards: [Int])
+        case edit(roundIndex: Int, previousCards: [Int], previousManualDoubles: [Int] = [])
     }
 
     init(id: UUID = UUID(), mode: Mode, state: RoundEntryState) {
@@ -73,7 +73,7 @@ struct UndoWindow: Equatable {
 
     enum Kind: Equatable {
         case addedRound
-        case editedRound(index: Int, previousCards: [Int])
+        case editedRound(index: Int, previousCards: [Int], previousManualDoubles: [Int] = [])
     }
 }
 
@@ -86,20 +86,28 @@ final class AppViewModel: ObservableObject {
     @Published var roundEntry: RoundEntrySheet?
     @Published var resultSheet: ResultSheet?
     @Published var undoWindow: UndoWindow?
-    /// True while a full-screen interstitial is up; every BannerSlot hides meanwhile.
-    @Published private(set) var isShowingInterstitial = false
     /// Past round opened from the scoreboard history.
     @Published var reviewSheet: ResultSheet?
     @Published var errorMessage: String?
-    @Published var storeMessage: String?
+    /// 「移除廣告」 / 「回復購買」 result shown as an alert in Settings.
+    @Published var storeAlert: StoreAlert?
+    /// True while a purchase or restore is running; disables both buttons.
+    @Published private(set) var isStoreBusy = false
     /// Effective 地區介面 (Hong Kong or Taiwan wording).
     @Published private(set) var region: InterfaceRegion = .hongKong
+    /// 2.0 skin (`skin` key, default 經典). The skin fixes the look and the app icon:
+    /// 經典 dark / primary icon, Ledger light / AppIcon-Ledger.
+    @Published private(set) var skin: SkinID = SkinPreferences.loadSkin()
 
     let store: AppStoring
     let ads: AdManaging
     let shop: StoreManaging
+    let reviewPrompt = ReviewPromptStore()
     var format: ScoreFormatting { ScoreFormatting(region: region) }
-    let theme: Theme = .neighbourhood
+
+    /// Set when a session has just been finished, so FinalView can offer a review prompt
+    /// on that appearance only (not when opening a past 完場 from history).
+    private var pendingReviewPromptSessionID: UUID?
 
     private var undoTask: Task<Void, Never>?
     private var resultTask: Task<Void, Never>?
@@ -120,14 +128,17 @@ final class AppViewModel: ObservableObject {
             self.model = AppModel()
             loadFailed = true
         }
+        // v1.1: 0-round sessions are never listed; clear the ones older builds saved.
+        if !loadFailed, self.model.purgeEmptySessions() > 0 {
+            try? store.save(self.model.data)
+        }
         refreshRegion()
         if loadFailed {
             self.errorMessage = tr("存檔讀唔到，已經用空白資料重新開始。")
         }
+        self.reviewPrompt.seedIfNeeded(existingFinishedSessionCount: Self.finishedPlayableCount(in: self.model))
         self.ads.adsRemoved = self.model.data.adsRemoved
-        if !self.model.data.adsRemoved {
-            self.ads.preloadInterstitial()
-        }
+        MotionSettings.enabled = self.model.data.chaoAnimationEnabled
     }
 
     var showBanner: Bool { !model.data.adsRemoved }
@@ -139,6 +150,32 @@ final class AppViewModel: ObservableObject {
             errorMessage = tr("儲存失敗，請稍後再試。")
         }
         ads.adsRemoved = model.data.adsRemoved
+        MotionSettings.enabled = model.data.chaoAnimationEnabled
+    }
+
+    /// Consumes the one-shot flag for this settlement appearance. Returns false for history visits and UI tests.
+    func consumePendingReviewPrompt(for sessionID: UUID) -> Bool {
+        guard pendingReviewPromptSessionID == sessionID else { return false }
+        pendingReviewPromptSessionID = nil
+        if UITestSupport.isActive { return false }
+        return true
+    }
+
+    func isReviewPromptEligible() -> Bool {
+        reviewPrompt.shouldRequestReview(currentVersion: Self.marketingVersion)
+    }
+
+    func markReviewPromptShown() {
+        reviewPrompt.recordPromptShown(for: Self.marketingVersion)
+    }
+
+    static var marketingVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func finishedPlayableCount(in model: AppModel) -> Int {
+        model.data.sessions.filter { $0.isFinished && $0.session.roundsCompleted >= 1 }.count
     }
 
     // MARK: - Sessions
@@ -148,7 +185,7 @@ final class AppViewModel: ObservableObject {
             let stored = try model.startNewSession(
                 players: draft.names,
                 chaoTable: draft.chaoTable,
-                scoringMode: region.defaultScoringMode
+                scoringMode: AppFlavor.current.isTaiwanApp ? draft.scoringMode : region.defaultScoringMode
             )
             persist()
             isPresentingNewSession = false
@@ -184,25 +221,38 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    /// Swipe-to-delete in 所有紀錄 / long-press on 最近場次, after the confirm alert.
+    func deleteSession(_ id: UUID) {
+        do {
+            try model.deleteSession(id)
+            path.removeAll { route in
+                switch route {
+                case .scoreboard(let routeID), .final(let routeID): return routeID == id
+                case .allSessions: return false
+                }
+            }
+            persist()
+        } catch {
+            errorMessage = tr("刪除失敗，請稍後再試。")
+        }
+    }
+
     func goHome() {
+        pendingReviewPromptSessionID = nil
         roundEntry = nil
         resultSheet = nil
         model.closeCurrentSession()
         path = []
     }
 
-    /// Called after the 完場 confirm. May show one skippable interstitial first
-    /// (see `AppModel.shouldShowFinishInterstitial`).
+    /// Called after the 完場 confirm.
     func finishCurrentSession() async {
-        if model.shouldShowFinishInterstitial() {
-            _ = await presentInterstitial()
-            model.recordInterstitialShown()
-            if !model.data.adsRemoved {
-                ads.preloadInterstitial()
-            }
-        }
         do {
             try model.finishCurrentSession()
+            if let session = model.currentSession, session.session.roundsCompleted >= 1 {
+                reviewPrompt.recordFinishedGame()
+                pendingReviewPromptSessionID = session.id
+            }
             persist()
             if let id = model.currentSessionID {
                 path = [.final(id)]
@@ -212,28 +262,17 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    private func presentInterstitial() async -> Bool {
-        isShowingInterstitial = true
-        defer { isShowingInterstitial = false }
-        return await ads.showInterstitialIfReady()
-    }
-
     // MARK: - Round entry
 
     func startEnteringRound() async {
         guard let current = model.currentSession, !current.isFinished else { return }
-        if model.shouldShowInterstitial() {
-            _ = await presentInterstitial()
-            model.recordInterstitialShown()
-            persist()
-            if !model.data.adsRemoved {
-                ads.preloadInterstitial()
-            }
-        }
         lastCommitted = nil
         roundEntry = RoundEntrySheet(
             mode: .new,
-            state: RoundEntryState(rule: current.session.rule)
+            state: RoundEntryState(
+                rule: current.session.rule,
+                requiresConfirm: AppFlavor.current.isTaiwanApp
+            )
         )
     }
 
@@ -241,10 +280,16 @@ final class AppViewModel: ObservableObject {
         guard let session = model.currentSession?.session,
               session.rounds.indices.contains(index) else { return }
         let cards = session.rounds[index].scores.map(\.cardsLeft)
+        let doubles = session.rounds[index].scores.map(\.manualDoubles)
         lastCommitted = nil
         roundEntry = RoundEntrySheet(
-            mode: .edit(roundIndex: index, previousCards: cards),
-            state: RoundEntryState(rule: session.rule, prefill: cards)
+            mode: .edit(roundIndex: index, previousCards: cards, previousManualDoubles: doubles),
+            state: RoundEntryState(
+                rule: session.rule,
+                prefill: cards,
+                prefillManualDoubles: doubles,
+                requiresConfirm: AppFlavor.current.isTaiwanApp
+            )
         )
     }
 
@@ -293,23 +338,23 @@ final class AppViewModel: ObservableObject {
             return
         }
         lastCommitted = (cards, sheet.id)
-        commit(cards: cards, mode: sheet.mode)
+        commit(cards: cards, manualDoubles: sheet.state.completeManualDoubles, mode: sheet.mode)
     }
 
-    private func commit(cards: [Int], mode: RoundEntrySheet.Mode) {
+    private func commit(cards: [Int], manualDoubles: [Int]?, mode: RoundEntrySheet.Mode) {
         do {
             let round: Round
             let isEdit: Bool
             let undoKind: UndoWindow.Kind
             switch mode {
             case .new:
-                round = try model.addRound(cardsLeft: cards)
+                round = try model.addRound(cardsLeft: cards, manualDoubles: manualDoubles)
                 isEdit = false
                 undoKind = .addedRound
-            case .edit(let index, let previous):
-                round = try model.editRound(at: index, cardsLeft: cards)
+            case .edit(let index, let previous, let previousDoubles):
+                round = try model.editRound(at: index, cardsLeft: cards, manualDoubles: manualDoubles)
                 isEdit = true
-                undoKind = .editedRound(index: index, previousCards: previous)
+                undoKind = .editedRound(index: index, previousCards: previous, previousManualDoubles: previousDoubles)
             }
             persist()
             guard let current = model.currentSession else { return }
@@ -320,7 +365,7 @@ final class AppViewModel: ObservableObject {
                 roundNumber: {
                     switch mode {
                     case .new: return current.session.roundsCompleted
-                    case .edit(let index, _): return index + 1
+                    case .edit(let index, _, _): return index + 1
                     }
                 }(),
                 isEdit: isEdit,
@@ -329,7 +374,7 @@ final class AppViewModel: ObservableObject {
                 roundIndex: {
                     switch mode {
                     case .new: return current.session.roundsCompleted - 1
-                    case .edit(let index, _): return index
+                    case .edit(let index, _, _): return index
                     }
                 }()
             )
@@ -350,7 +395,8 @@ final class AppViewModel: ObservableObject {
         if case .new = sheet.mode, let current = model.currentSession {
             let index = current.session.roundsCompleted - 1
             let cards = current.session.rounds[index].scores.map(\.cardsLeft)
-            sheet.mode = .edit(roundIndex: index, previousCards: cards)
+            let doubles = current.session.rounds[index].scores.map(\.manualDoubles)
+            sheet.mode = .edit(roundIndex: index, previousCards: cards, previousManualDoubles: doubles)
         }
         roundEntry = sheet
     }
@@ -371,8 +417,8 @@ final class AppViewModel: ObservableObject {
             switch window.kind {
             case .addedRound:
                 _ = try model.undoLastRound()
-            case .editedRound(let index, let previous):
-                _ = try model.editRound(at: index, cardsLeft: previous)
+            case .editedRound(let index, let previous, let previousDoubles):
+                _ = try model.editRound(at: index, cardsLeft: previous, manualDoubles: previousDoubles)
             }
             persist()
         } catch {
@@ -411,39 +457,40 @@ final class AppViewModel: ObservableObject {
     // MARK: - Settings / IAP
 
     func purchaseRemoveAds() async {
-        storeMessage = nil
+        guard !isStoreBusy else { return }
+        isStoreBusy = true
+        defer { isStoreBusy = false }
+        let result: Result<Bool, Error>
         do {
-            let ok = try await shop.purchaseRemoveAds()
-            if ok {
-                model.setAdsRemoved(true)
-                persist()
-                storeMessage = tr("已經移除廣告，多謝支持！")
-            }
-        } catch StoreError.cancelled {
-            storeMessage = nil
-        } catch StoreError.productNotFound {
-            storeMessage = tr("暫時未設定 App Store 商品（product id：%@），上架前再接。", StoreProduct.removeAdsProductID)
-        } catch StoreError.purchasePending {
-            storeMessage = tr("購買等候批准，稍後會自動生效。")
+            result = .success(try await shop.purchaseRemoveAds())
         } catch {
-            storeMessage = tr("購買失敗，請稍後再試或用「回復購買」。")
+            result = .failure(error)
+        }
+        if case .success(true) = result {
+            model.setAdsRemoved(true)
+            persist()
+        }
+        // Success is shown by the 「已經移除廣告」 label; cancelling stays silent.
+        if let feedback = StoreFeedback.purchase(result), feedback != .purchased {
+            storeAlert = StoreAlert(feedback)
         }
     }
 
     func restorePurchases() async {
-        storeMessage = nil
+        guard !isStoreBusy else { return }
+        isStoreBusy = true
+        defer { isStoreBusy = false }
+        let result: Result<Bool, Error>
         do {
-            let ok = try await shop.restorePurchases()
-            if ok {
-                model.setAdsRemoved(true)
-                persist()
-                storeMessage = tr("已經回復購買，廣告已移除。")
-            } else {
-                storeMessage = tr("搵唔到之前嘅購買記錄。")
-            }
+            result = .success(try await shop.restorePurchases())
         } catch {
-            storeMessage = tr("回復購買失敗，請稍後再試。")
+            result = .failure(error)
         }
+        if case .success(true) = result {
+            model.setAdsRemoved(true)
+            persist()
+        }
+        storeAlert = StoreAlert(StoreFeedback.restore(result))
     }
 
     /// StoreKit reported the 移除廣告 entitlement (launch check, Ask to Buy, another device)
@@ -452,15 +499,27 @@ final class AppViewModel: ObservableObject {
         guard model.data.adsRemoved != entitled else { return }
         model.setAdsRemoved(entitled)
         persist()
-        if !entitled {
-            ads.preloadInterstitial()
-        }
     }
 
     func syncPurchasesFromStore() {
         if shop.adsRemoved && !model.data.adsRemoved {
             model.setAdsRemoved(true)
             persist()
+        }
+    }
+
+    func setSkin(_ newSkin: SkinID) {
+        guard newSkin != skin else { return }
+        SkinTransition.crossfade(animated: model.data.chaoAnimationEnabled, haptics: model.data.hapticsEnabled) {
+            self.skin = newSkin
+            SkinWindowStyle.apply(newSkin)
+        }
+        SkinPreferences.save(skin: newSkin)
+        // After the 250 ms crossfade; iOS shows its own "icon changed" alert
+        // only when the icon actually changes.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            AppIconSwitcher.apply(newSkin)
         }
     }
 
@@ -473,14 +532,35 @@ final class AppViewModel: ObservableObject {
 
     /// Re-reads the setting and device locale, then points string lookups at that region.
     func refreshRegion() {
-        let resolved = model.data.interfaceRegion(
-            systemRegion: L10n.systemRegion,
-            taiwanEnabled: L10n.taiwanEnabled
-        )
+        let resolved: InterfaceRegion
+        if AppFlavor.current.isTaiwanApp {
+            resolved = .taiwan
+        } else {
+            resolved = model.data.interfaceRegion(
+                systemRegion: L10n.systemRegion,
+                taiwanEnabled: L10n.taiwanEnabled
+            )
+        }
         L10n.region = resolved
         if region != resolved {
             region = resolved
         }
+    }
+
+    func setDefaultScoringMode(_ mode: ScoringMode) {
+        guard AppFlavor.current.isTaiwanApp else { return }
+        var settings = model.data.lastSettings
+        settings.scoringMode = mode
+        model.data.lastSettings = settings
+        persist()
+    }
+
+    func setDefaultChaoTable(_ table: ChaoTable) {
+        guard AppFlavor.current.isTaiwanApp else { return }
+        var settings = model.data.lastSettings
+        settings.chaoTable = table
+        model.data.lastSettings = settings
+        persist()
     }
 
     func setRegionPreference(_ preference: InterfaceRegionPreference) {
@@ -492,6 +572,21 @@ final class AppViewModel: ObservableObject {
 
     func setHapticsEnabled(_ enabled: Bool) {
         model.setHapticsEnabled(enabled)
+        persist()
+    }
+
+    func removeKnownPlayerName(_ name: String) {
+        model.removeKnownPlayerName(name)
+        persist()
+    }
+
+    func removeKnownPlayerNames(at offsets: IndexSet) {
+        model.removeKnownPlayerNames(at: offsets)
+        persist()
+    }
+
+    func moveKnownPlayerNames(from source: IndexSet, to destination: Int) {
+        model.moveKnownPlayerNames(from: source, to: destination)
         persist()
     }
 }

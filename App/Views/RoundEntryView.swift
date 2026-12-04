@@ -5,19 +5,28 @@ import ScoringEngine
 struct RoundEntryView: View {
     @EnvironmentObject private var vm: AppViewModel
     @Environment(\.appTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var sheet: RoundEntrySheet
 
     @State private var badgeScale: [Int: CGFloat] = [:]
-    @State private var lingeringBadge: [Int: Int] = [:]
 
     var body: some View {
+        #if TAIWAN
+        TaiwanRoundEntryView(sheet: $sheet)
+        #else
+        hongKongBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var hongKongBody: some View {
         let session = vm.model.currentSession?.session
         let names = session?.players ?? []
         let roundNumber: Int = {
             switch sheet.mode {
             case .new:
                 return (session?.roundsCompleted ?? 0) + 1
-            case .edit(let index, _):
+            case .edit(let index, _, _):
                 return index + 1
             }
         }()
@@ -73,7 +82,7 @@ struct RoundEntryView: View {
             Spacer()
             Text(vm.format.roundTitle(roundNumber))
                 .accessibilityIdentifier("entry.title")
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundColor(Color(theme.text))
             Spacer()
             Text("　　")
@@ -89,13 +98,12 @@ struct RoundEntryView: View {
         let cards = sheet.state.cards[index]
         let isWinner = cards == 0
         let isFocused = sheet.state.focusedIndex == index && vm.resultSheet == nil
-        let multiplier = cards.flatMap { sheet.state.multiplier(forCardsLeft: $0) } ?? 1
-        let badgeMultiplier = lingeringBadge[index] ?? ((cards != nil && cards != 0 && multiplier >= 2) ? multiplier : nil)
+        let badgeMultiplier = sheet.state.displayedBadgeMultiplier(at: index)
 
         return HStack(spacing: 10) {
             PlayerColorDot(index: index)
             Text(name)
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundColor(Color(theme.text))
                 .lineLimit(1)
             Spacer(minLength: 4)
@@ -103,14 +111,13 @@ struct RoundEntryView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 62)
-        .background(Color(isFocused ? theme.cardElevated : theme.card))
-        .overlay(
-            RoundedRectangle(cornerRadius: theme.cardCornerRadius, style: .continuous)
-                .stroke(isFocused ? Color.white : Color.clear, lineWidth: 2)
+        .themedCard(
+            theme,
+            selected: isFocused || isWinner,
+            selectedColor: isFocused ? theme.sel : theme.hi
         )
-        .clipShape(RoundedRectangle(cornerRadius: theme.cardCornerRadius, style: .continuous))
-        .padding(.horizontal, 14)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
         .onTapGesture {
             sheet.state.selectPlayer(index)
@@ -120,19 +127,36 @@ struct RoundEntryView: View {
         .accessibilityIdentifier("entry.row.\(index)")
     }
 
+    /// Same width on every row so the pills line up. Sized for "13" + gap + ×N at full
+    /// font size, plus padding so the 1.6× badge pop (`scaleEffect`, layout-neutral)
+    /// cannot overlap the digits. Comfortable on iPhone SE (375 pt) as well as larger phones.
+    private enum CountPill {
+        static let width: CGFloat = 104
+        static let height: CGFloat = 42
+        static let numberWidth: CGFloat = 36
+        static let spacing: CGFloat = 12
+        static let horizontalPadding: CGFloat = 12
+    }
+
     @ViewBuilder
     private func countView(cards: Int?, isWinner: Bool, isFocused: Bool, badgeMultiplier: Int?, scale: CGFloat) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: CountPill.spacing) {
             if isWinner {
                 Text(tr("出晒 👑"))
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(Color(theme.primary))
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(Color(theme.hi))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color(theme.hiSoft))
+                    .clipShape(Capsule())
             } else if let cards {
                 Text("\(cards)")
-                    .font(.system(size: 22, weight: .bold))
-                    .monospacedDigit()
+                    .font(ThemeFont.numeric(theme, size: 20, weight: .bold))
                     .foregroundColor(Color(theme.text))
-                    .frame(width: 30, alignment: .trailing)
+                    .lineLimit(1)
+                    .frame(width: CountPill.numberWidth, alignment: .trailing)
                 if let badgeMultiplier, badgeMultiplier >= 2 {
                     ChaoBadgeView(multiplier: badgeMultiplier, scale: scale)
                 } else {
@@ -140,15 +164,17 @@ struct RoundEntryView: View {
                 }
             } else if isFocused {
                 Text("?")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(ThemeFont.numeric(theme, size: 20, weight: .bold))
                     .foregroundColor(Color(theme.tertiaryText))
             } else {
                 Text("–")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(ThemeFont.numeric(theme, size: 20, weight: .bold))
                     .foregroundColor(Color(theme.tertiaryText))
             }
         }
-        .frame(minWidth: 84, minHeight: 42)
+        .padding(.horizontal, CountPill.horizontalPadding)
+        .frame(width: CountPill.width, height: CountPill.height)
+        .layoutPriority(1)
         .background(
             Group {
                 if isWinner {
@@ -160,7 +186,7 @@ struct RoundEntryView: View {
                 }
             }
         )
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: theme.keyCornerRadius, style: .continuous))
     }
 
     private func padSection(names: [String]) -> some View {
@@ -180,7 +206,6 @@ struct RoundEntryView: View {
                 },
                 onUndo: {
                     sheet.state.undo()
-                    syncLingeringBadges()
                 }
             )
             .opacity(enabled ? 1 : 0.35)
@@ -188,39 +213,30 @@ struct RoundEntryView: View {
 
             AdSafeGap()
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .padding(.top, 10)
         .background(Color(theme.padBackground))
         .overlay(alignment: .top) {
             Rectangle()
-                .fill(Color.white.opacity(0.08))
+                .fill(Color(theme.line))
                 .frame(height: 1)
         }
     }
 
     private func presentBadge(_ badge: RoundEntryState.ChaoBadge) {
-        lingeringBadge[badge.playerIndex] = badge.multiplier
         if vm.model.data.hapticsEnabled {
             ChaoHaptics.play(multiplier: badge.multiplier)
         }
-        guard vm.model.data.chaoAnimationEnabled else {
+        guard vm.model.data.chaoAnimationEnabled, !reduceMotion else {
             _ = sheet.state.consumePendingBadge()
             return
         }
-        badgeScale[badge.playerIndex] = 1.6
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.52)) {
+        // 炒倍 stamp (motion §8): ×N tag scales 1.25 → 1 with the skin spring, non-blocking.
+        badgeScale[badge.playerIndex] = 1.25
+        withAnimation(theme.monoNumbers ? .spring(response: 0.25, dampingFraction: 1.0) : .spring(response: 0.3, dampingFraction: 0.75)) {
             badgeScale[badge.playerIndex] = 1
         }
         _ = sheet.state.consumePendingBadge()
     }
 
-    private func syncLingeringBadges() {
-        var next: [Int: Int] = [:]
-        for (index, cards) in sheet.state.cards.enumerated() {
-            if let cards, cards > 0, let multiplier = sheet.state.multiplier(forCardsLeft: cards), multiplier >= 2 {
-                next[index] = multiplier
-            }
-        }
-        lingeringBadge = next
-    }
 }

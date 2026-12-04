@@ -1,7 +1,9 @@
 import SwiftUI
 import AppCore
+#if !TAIWAN
 import FirebaseCore
 import FirebaseCrashlytics
+#endif
 
 @main
 struct Big2App: App {
@@ -14,13 +16,12 @@ struct Big2App: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            SkinnedRoot()
                 .environmentObject(viewModel)
-                .environment(\.appTheme, viewModel.theme)
                 .environment(\.locale, viewModel.region.locale)
                 .task {
-                    // UMP consent → ATT → MobileAds.start. Skipped once ads are removed and
-                    // under -uiTestAds (UI tests keep the placeholder banner / stub interstitial).
+                    // ATT → UnityAds.initialize. Skipped once ads are removed and
+                    // under -uiTestAds (UI tests keep the placeholder banner).
                     guard !viewModel.model.data.adsRemoved else { return }
                     await AdsRuntime.shared.start()
                 }
@@ -31,12 +32,18 @@ struct Big2App: App {
     /// Info.plist / GoogleService-Info.plist). Crash reports are collected in Release builds
     /// (TestFlight / App Store); Debug builds do not send them.
     private static func configureCrashlytics() {
+        #if TAIWAN
+        // TODO: add a Firebase/Crashlytics app for 大老二計分 once Kenny creates it.
+        // Do not reuse the 鋤大D GoogleService-Info.plist.
+        return
+        #else
         guard Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil else { return }
         FirebaseApp.configure()
         #if DEBUG
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(false)
         #else
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
+        #endif
         #endif
     }
 
@@ -46,17 +53,23 @@ struct Big2App: App {
             .appendingPathComponent("Big2", isDirectory: true)
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
         let fileURL = support.appendingPathComponent("app-data.json")
-        let ads: AdManaging = AdConfig.usesStubAds
-            ? UITestInterstitialAdManager() as AdManaging
-            : AdMobAdManager() as AdManaging
+        let ads: AdManaging = MockAdManager()
         if UITestSupport.isActive {
             try? FileManager.default.removeItem(at: fileURL)
-            return AppViewModel(
+            ScoreConversion.clearPersistedMultiplier()
+            SkinPreferences.resetForUITests()
+            let viewModel = AppViewModel(
                 store: JSONFileStore(fileURL: fileURL),
                 ads: ads,
                 shop: StubStoreManager()
             )
+            if let names = UITestSupport.seededKnownNames {
+                viewModel.model.data.knownPlayerNames = names
+                viewModel.persist()
+            }
+            return viewModel
         }
+        SkinPreferences.clearLegacyKeys()
         let shop = StoreKitStoreManager()
         let viewModel = AppViewModel(
             store: JSONFileStore(fileURL: fileURL),
@@ -67,5 +80,59 @@ struct Big2App: App {
             viewModel?.applyStoreEntitlement(entitled)
         }
         return viewModel
+    }
+}
+
+/// Resolves the active skin into the `Theme` every view reads. Each skin has one fixed
+/// look (經典 dark, Ledger light); system dark mode is ignored. The scheme is forced on
+/// the SwiftUI tree and on every UIWindow, so the status bar, sheets, keyboards and
+/// system alerts match the skin too.
+struct SkinnedRoot: View {
+    @EnvironmentObject private var vm: AppViewModel
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        let theme = Theme.make(skin: vm.skin)
+        RootView()
+            .environment(\.appTheme, theme)
+            .preferredColorScheme(theme.colorScheme)
+            .onAppear {
+                SkinWindowStyle.apply(vm.skin)
+                AppIconSwitcher.apply(vm.skin)
+                MainThreadHangDetector.shared.start()
+            }
+            .onChange(of: vm.skin) { SkinWindowStyle.apply($0) }
+            .onChange(of: scenePhase) { phase in
+                if phase == .active {
+                    SkinWindowStyle.apply(vm.skin)
+                    AppIconSwitcher.apply(vm.skin)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if MainThreadHangDetector.isEnabled {
+                    HangDetectorReportAnchor()
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if UITestSupport.isActive {
+                    AdsDiagnosticsAnchor()
+                }
+            }
+    }
+}
+
+/// Hidden 1 pt anchor so HangUITests can read the main-thread stall report
+/// without adding visible UI. Only mounted under `-uiTestHangDetector`.
+private struct HangDetectorReportAnchor: View {
+    @ObservedObject private var detector = MainThreadHangDetector.shared
+
+    var body: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .accessibilityElement()
+            .accessibilityIdentifier("hangDetector.report")
+            .accessibilityLabel(detector.report)
+            .accessibilityValue(detector.report)
+            .allowsHitTesting(false)
     }
 }

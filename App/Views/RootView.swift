@@ -20,12 +20,14 @@ struct RootView: View {
                 }
         }
         .tint(Color(theme.accentLink))
-        .preferredColorScheme(.dark)
         .sheet(isPresented: $vm.isPresentingNewSession) {
             NewSessionView(draft: vm.model.newSessionDraft(region: vm.region))
-                .bannerSlot()
+                // Same 60pt slot as every other screen. The live banner lives in a
+                // window overlay, so this sheet never re-parents or reloads it.
+                .bannerSlot(.sheet)
                 .environmentObject(vm)
                 .environment(\.appTheme, theme)
+                .preferredColorScheme(theme.colorScheme)
                 .environment(\.locale, vm.region.locale)
         }
         .sheet(isPresented: $vm.isPresentingSettings) {
@@ -33,6 +35,7 @@ struct RootView: View {
                 .bannerSlot()
                 .environmentObject(vm)
                 .environment(\.appTheme, theme)
+                .preferredColorScheme(theme.colorScheme)
                 .environment(\.locale, vm.region.locale)
         }
         .sheet(item: $vm.reviewSheet) { sheet in
@@ -40,6 +43,7 @@ struct RootView: View {
                 .bannerSlot()
                 .environmentObject(vm)
                 .environment(\.appTheme, theme)
+                .preferredColorScheme(theme.colorScheme)
                 .environment(\.locale, vm.region.locale)
         }
         .fullScreenCover(item: $vm.roundEntry) { entry in
@@ -54,6 +58,7 @@ struct RootView: View {
             ))
             .environmentObject(vm)
             .environment(\.appTheme, theme)
+            .preferredColorScheme(theme.colorScheme)
             .environment(\.locale, vm.region.locale)
         }
         // Home, Scoreboard, Final and 所有紀錄 (navigation pushes) share the root banner.

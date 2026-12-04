@@ -30,7 +30,7 @@ struct ScoreboardView: View {
             ToolbarItem(placement: .principal) {
                 Text(vm.format.homeProgress(stored?.session.roundsCompleted ?? 0))
                     .accessibilityIdentifier("scoreboard.title")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(Color(theme.text))
             }
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -40,13 +40,13 @@ struct ScoreboardView: View {
             }
         }
         .toolbarBackground(Color(theme.background), for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbarColorScheme(theme.colorScheme, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .alert(tr("確定完場？"), isPresented: $isConfirmingFinish) {
             Button(tr("取消"), role: .cancel) {}
             Button(tr("完場|nav"), role: .destructive) {
                 Task {
-                    // Let the alert finish dismissing before the interstitial / navigation.
+                    // Let the alert finish dismissing before navigation.
                     try? await Task.sleep(nanoseconds: 400_000_000)
                     await vm.finishCurrentSession()
                 }
@@ -68,15 +68,15 @@ struct ScoreboardView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                        ForEach(ranking, id: \.index) { player in
-                            playerCard(player)
+                        ForEach(Array(ranking.enumerated()), id: \.element.index) { position, player in
+                            playerCard(player, column: position)
                         }
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                     .padding(.top, 4)
 
                     Text(tr("每局紀錄 · 㩒一行改分"))
-                        .font(.system(size: 13))
+                        .font(ThemeFont.sectionLabel(theme))
                         .foregroundColor(Color(theme.secondaryText))
                         .padding(.horizontal, 18)
                         .padding(.top, 14)
@@ -122,30 +122,36 @@ struct ScoreboardView: View {
         }
     }
 
-    private func playerCard(_ player: RankedPlayer) -> some View {
+    private func playerCard(_ player: RankedPlayer, column: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
+            HStack(alignment: .center, spacing: 4) {
+                // Ledger: square inline before the name, centred on it (as on the entry rows).
+                if theme.squareMarker {
+                    PlayerColorDot(index: player.index)
+                        .padding(.trailing, 4)
+                }
                 if player.rank == 1 && (stored?.session.roundsCompleted ?? 0) > 0 {
                     Text("👑")
                 }
                 Text(player.name)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(Color(theme.text))
                     .lineLimit(1)
             }
-            ScoreText(value: player.total, size: 34, format: vm.format)
+            RollingScoreText(value: player.total, size: 30, format: vm.format, column: column)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: 112)
-        .background(Color(theme.card))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(alignment: .leading) {
-            Rectangle()
-                .fill(Color(theme.playerColor(at: player.index)))
-                .frame(width: 6, height: 40)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .offset(y: -16)
+        .padding(.leading, theme.squareMarker ? 0 : 6)
+        .frame(height: 100)
+        .themedCard(theme)
+        .overlay(alignment: .topLeading) {
+            // 經典: vertical colour bar in the card's top-left corner (unchanged).
+            if !theme.squareMarker {
+                PlayerColorDot(index: player.index)
+                    .padding(.leading, 7)
+                    .padding(.top, 12)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(player.name) \(vm.format.points(player.total))")
@@ -180,12 +186,11 @@ struct ScoreboardView: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .font(.system(size: 14, weight: .medium))
+        .font(ThemeFont.numeric(theme, size: 14, weight: .medium))
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(Color(theme.historyRow))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .padding(.horizontal, 14)
+        .themedCard(theme, radius: theme.keyCornerRadius)
+        .padding(.horizontal, 16)
         .padding(.vertical, 3)
     }
 
@@ -204,17 +209,11 @@ struct ScoreboardView: View {
             .accessibilityIdentifier("scoreboard.undo")
         }
         .font(.system(size: 14))
-        .foregroundColor(Color(hexText: 0xCFE0FF))
+        .foregroundColor(Color(theme.text))
+        .tint(Color(theme.accentLink))
         .padding(14)
-        .background(Color(theme.toastBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.horizontal, 14)
+        .themedCard(theme, fill: theme.toastBackground)
+        .padding(.horizontal, 16)
         .padding(.top, 8)
-    }
-}
-
-private extension Color {
-    init(hexText: UInt32) {
-        self.init(RGBColor(hex: hexText))
     }
 }

@@ -1,7 +1,7 @@
 import XCTest
 
 /// End-to-end flow on a real simulator. Launches with `-uiTesting` so the app starts from
-/// empty data, shows a closable stand-in interstitial after round 5, and uses the stub store.
+/// empty data, and uses the stub store.
 /// Screenshots are attached with `.keepAlways` and exported by CI.
 final class Big2UITests: XCTestCase {
 
@@ -29,6 +29,12 @@ final class Big2UITests: XCTestCase {
         attachment.name = String(format: "%@-%02d-%@", shotPrefix, shotIndex, name)
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    /// Let the 炒 badge spring (0.35s response, starts at 1.6×) settle so screenshots
+    /// show the number and badge side by side at rest.
+    private func waitForChaoAnimation() {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.7))
     }
 
     @discardableResult
@@ -80,6 +86,12 @@ final class Big2UITests: XCTestCase {
         for (index, name) in names.enumerated() {
             let field = element("setup.name.\(index)")
             focusNameField(field)
+            // Prefill / select-all: clear first so typeText replaces rather than appends.
+            let clear = app.descendants(matching: .any)["setup.name.clear.\(index)"].firstMatch
+            if clear.exists, clear.isHittable {
+                clear.tap()
+                focusNameField(field)
+            }
             field.typeText(name + "\n")
         }
     }
@@ -102,21 +114,27 @@ final class Big2UITests: XCTestCase {
         return false
     }
 
-    /// The 完場 interstitial shows only if no other ad played in the last 3 minutes.
-    private func closeFinishInterstitialIfShown() {
-        let close = app.descendants(matching: .any)["interstitial.close"].firstMatch
-        if close.waitForExistence(timeout: 4) {
-            assertNoBanner("finish-interstitial")
-            snap("finish-interstitial")
-            close.tap()
+    /// Enter a digit on the software number pad. Avoid `typeText` on a number-pad
+    /// field — it can hang indefinitely if the field is not first responder.
+    private func typeNumberPadDigit(_ digit: String, into field: XCUIElement) {
+        if !hasKeyboardFocus(field, timeout: 5) {
+            field.tap()
+            _ = hasKeyboardFocus(field, timeout: 5)
         }
+        let key = app.keyboards.keys[digit].firstMatch
+        XCTAssertTrue(key.waitForExistence(timeout: 8), "number pad key \(digit) not found")
+        waitUntil { key.isHittable }
+        key.tap()
     }
 
     /// Enters one round, seat by seat (0 = 贏), and waits for the result overlay.
     private func enterRound(_ cards: [Int], snapBeforeLast: String? = nil) {
         element("entry.title")
         for (seat, value) in cards.enumerated() {
-            if seat == cards.count - 1, let snapBeforeLast { snap(snapBeforeLast) }
+            if seat == cards.count - 1, let snapBeforeLast {
+                waitForChaoAnimation()
+                snap(snapBeforeLast)
+            }
             tap(value == 0 ? "pad.win" : "pad.\(value)")
         }
         element("result.title")
@@ -177,6 +195,8 @@ final class Big2UITests: XCTestCase {
         // Home (fresh)
         XCTAssertEqual(label("home.title"), "鋤大D計分")
         XCTAssertFalse(app.descendants(matching: .any)["home.allSessions"].exists)
+        element("home.emptyState")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.85))
         assertBanner("home-fresh")
         snap("home-fresh")
 
@@ -223,6 +243,11 @@ final class Big2UITests: XCTestCase {
                 XCTAssertTrue(label("entry.prompt").contains("小肥 剩幾多張？"))
                 assertBanner("entry-start")
                 snap("entry-start")
+                // 13 and the ×4 badge must sit side by side, unclipped, at full size.
+                tap("pad.13")
+                waitForChaoAnimation()
+                snap("entry-13cards")
+                tap("pad.undo")
                 enterRound(cards, snapBeforeLast: "entry-13cards-before-last")
                 // Pairwise: penalties 0/5/18/52 → +75 / +55 / +3 / −133; a loser can be positive.
                 XCTAssertTrue(label("result.row.2").contains("+3"), label("result.row.2"))
@@ -255,12 +280,11 @@ final class Big2UITests: XCTestCase {
         assertBanner("scoreboard-5-rounds")
         snap("scoreboard-5-rounds")
 
-        // Interstitial stand-in before round 6
+        // Round 6: no interstitial (removed in 2.1 r3); entry opens immediately.
         tap("scoreboard.addRound")
-        element("interstitial.close", timeout: 10)
-        assertNoBanner("interstitial")
-        snap("interstitial")
-        tap("interstitial.close")
+        XCTAssertFalse(app.descendants(matching: .any)["interstitial.close"].waitForExistence(timeout: 1.5))
+        element("entry.title", timeout: 10)
+        snap("scoreboard-after-5-rounds-no-interstitial")
 
         // Round 6, then undo it from the result screen
         enterRound([13, 0, 2, 9])
@@ -276,9 +300,8 @@ final class Big2UITests: XCTestCase {
         XCTAssertEqual(label("scoreboard.title"), "打咗 5 局")
         assertTotals(["+238", "−54", "−54", "−130"])
 
-        // Round 6 again (no second interstitial), close with 下一局; 撤回 lingers on the scoreboard
+        // Round 6 again, close with 下一局; 撤回 lingers on the scoreboard
         tap("scoreboard.addRound")
-        XCTAssertFalse(app.descendants(matching: .any)["interstitial.close"].waitForExistence(timeout: 1.5))
         enterRound([13, 0, 2, 9])
         // The scoreboard toast only lasts 5s. Assert it right after 下一局;
         // waitForScoreboard()'s CI polling can eat the whole window (it took 5.6s
@@ -322,16 +345,40 @@ final class Big2UITests: XCTestCase {
         XCTAssertTrue(element("scoreboard.finish").exists, "cancel keeps the session open")
         tap("scoreboard.finish")
         app.alerts.firstMatch.buttons["完場"].tap()
-        closeFinishInterstitialIfShown()
 
         // Final
         element("final.title")
-        XCTAssertTrue(label("final.rank.1").contains("小肥"))
-        XCTAssertTrue(label("final.rank.1").contains("+124"))
-        XCTAssertTrue(label("final.rank.4").contains("呀南"))
-        XCTAssertTrue(label("final.rank.4").contains("−196"))
+        XCTAssertTrue(label("final.rank.1").contains("小肥"), label("final.rank.1"))
+        XCTAssertTrue(label("final.rank.1").contains("+124"), label("final.rank.1"))
+        XCTAssertTrue(label("final.rank.4").contains("呀南"), label("final.rank.4"))
+        XCTAssertTrue(label("final.rank.4").contains("−196"), label("final.rank.4"))
         assertBanner("final")
         snap("final")
+
+        // 換算: type 5, scores update live; yellow button collapses the field; another tap turns it off.
+        tap("final.conversion")
+        let field = element("final.conversion.field")
+        typeNumberPadDigit("5", into: field)
+        XCTAssertTrue(label("final.rank.1").contains("+620"), label("final.rank.1"))
+        XCTAssertTrue(label("final.rank.1").contains("+124"), label("final.rank.1"))
+        XCTAssertTrue(label("final.rank.4").contains("−980"), label("final.rank.4"))
+        XCTAssertTrue(label("final.rank.4").contains("−196"), label("final.rank.4"))
+        XCTAssertTrue(label("final.conversion").contains("換算 ×5"), label("final.conversion"))
+        snap("final-huansuan")
+        // The pad may sit over the bottom of the screen; the 換算 button is at the top.
+        // If it still isn't hittable, resign focus so the field collapses and stays on.
+        let conversion = element("final.conversion")
+        if conversion.isHittable {
+            conversion.tap()
+        } else {
+            app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        waitGone("final.conversion.field")
+        XCTAssertTrue(label("final.rank.1").contains("+620"), label("final.rank.1"))
+        snap("final-huansuan-on")
+        tap("final.conversion")
+        XCTAssertTrue(label("final.rank.1").contains("+124"), label("final.rank.1"))
+        XCTAssertFalse(label("final.rank.1").contains("+620"), label("final.rank.1"))
 
         // Back home: session in the recent list, 所有紀錄 available
         tap("nav.home")
@@ -363,6 +410,84 @@ final class Big2UITests: XCTestCase {
         snap("home-ads-removed")
     }
 
+    // MARK: - 2.0 skins (two fixed looks: 經典 dark, Ledger light)
+
+    /// Short flow per skin: home, 新開一場, entry, result, scoreboard, home with 進行中,
+    /// 完場 + 換算, 設定 (主題). Scoring values are asserted by the full flow above.
+    func testSkinShowcase() {
+        let configs: [(skin: String, look: String)] = [
+            ("classic", "dark"),
+            ("ledger", "light"),
+        ]
+        for config in configs {
+            launch(
+                languages: "zh-Hant-HK",
+                locale: "zh_HK",
+                prefix: "HK-SKIN-\(config.skin)-\(config.look)",
+                extra: ["-skin", config.skin]
+            )
+            XCTAssertEqual(label("home.title"), "鋤大D計分")
+            element("home.emptyState")
+            RunLoop.current.run(until: Date().addingTimeInterval(0.85))
+            snap("home-empty")
+
+            tap("home.newSession")
+            element("setup.name.0")
+            typeNames(["小肥", "文仔", "呀權", "Ken"])
+            snap("setup")
+            tap("setup.start")
+
+            tap("scoreboard.addRound")
+            enterRound([0, 5, 9, 13], snapBeforeLast: "entry")
+            snap("result")
+            tapNextRound()
+            tap("scoreboard.addRound")
+            enterRound([2, 0, 11, 4])
+            tapNextRound()
+            snap("scoreboard")
+
+            tap("nav.home")
+            element("home.continue")
+            snap("home-in-progress")
+            tap("home.continue")
+            waitForScoreboard()
+
+            tap("scoreboard.finish")
+            let alert = app.alerts.firstMatch
+            XCTAssertTrue(alert.waitForExistence(timeout: 5))
+            alert.buttons["完場"].tap()
+            element("final.title")
+            RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+            snap("final")
+            tap("final.conversion")
+            let field = element("final.conversion.field")
+            typeNumberPadDigit("5", into: field)
+            snap("final-huansuan")
+            let conversion = element("final.conversion")
+            if conversion.isHittable {
+                conversion.tap()
+            } else {
+                app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
+            waitGone("final.conversion.field")
+
+            tap("nav.home")
+            tap("home.settings")
+            element("settings.done")
+            element("settings.skin.\(config.skin)")
+            XCTAssertTrue(element("settings.skin.\(config.skin)").isSelected)
+            // 外觀 picker removed: each skin has one fixed look.
+            XCTAssertFalse(app.descendants(matching: .any)["settings.appearance"].exists)
+            // App 圖示 picker and 跟隨主題 toggle removed: the icon follows the theme.
+            XCTAssertFalse(app.descendants(matching: .any)["settings.iconFollowsSkin"].exists)
+            XCTAssertFalse(app.descendants(matching: .any)["settings.icon.classic"].exists)
+            XCTAssertFalse(app.descendants(matching: .any)["settings.icon.ledger"].exists)
+            snap("settings")
+            tap("settings.done")
+            app.terminate()
+        }
+    }
+
     // MARK: - zh-TW device while Taiwan is on hold
 
     func testTaiwanDeviceFallsBackToHongKong() {
@@ -387,6 +512,8 @@ final class Big2UITests: XCTestCase {
         launch(languages: "zh-Hant-TW", locale: "zh_TW", prefix: "TW", extra: ["-enableTaiwan"])
 
         XCTAssertEqual(label("home.title"), "大老二記分")
+        element("home.emptyState")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.85))
         assertBanner("home-fresh")
         snap("home-fresh")
 
@@ -418,6 +545,7 @@ final class Big2UITests: XCTestCase {
         tap("pad.win")
         XCTAssertFalse(element("pad.win").isEnabled, "only one winner")
         tap("pad.10")
+        waitForChaoAnimation()
         snap("entry-before-last")
         tap("pad.5")
         element("result.title")
@@ -439,11 +567,8 @@ final class Big2UITests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         snap("finish-confirm")
         alert.buttons["結束"].tap()
-        // First ad of this session, 1 round played → the 完場 interstitial shows.
-        element("interstitial.close")
-        assertNoBanner("finish-interstitial")
-        snap("finish-interstitial")
-        tap("interstitial.close")
+        // 完場 goes straight to the final screen (no interstitial).
+        XCTAssertFalse(app.descendants(matching: .any)["interstitial.close"].waitForExistence(timeout: 1.5))
         element("final.title")
         XCTAssertTrue(label("final.rank.1").contains("阿強"))
         assertBanner("final")

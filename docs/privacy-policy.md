@@ -2,7 +2,7 @@
 
 **鋤大D計分** (Big Two Scoring)
 
-Last updated: 12 November 2026 / 更新日期：2026年11月12日
+Last updated: 29 November 2026 (draft for 2.1 r3, banner only, not yet published) / 更新日期：2026年11月29日（2.1 r3 草稿，只保留橫額，未發佈）
 
 This policy is provided in English and Traditional Chinese. If there is a conflict, the Traditional Chinese version is intended for Hong Kong users and should be read together with the English text.
 
@@ -23,16 +23,14 @@ The app does not require registration or a user account. We do not ask you to cr
 ### Information stored on your device
 Player names, scores, session history, and settings (for example, interface region and animation preferences) are stored **only on your device**. This information is not uploaded to us. If you delete the app, this data is removed with it, unless iOS has a backup you control (for example, iCloud device backup). We do not run our own iCloud sync for this data.
 
-### Advertising (Google AdMob)
-If you have not purchased “Remove Ads”, the app shows a banner and, after every 5 completed rounds, may show a skippable interstitial when you tap 「入今局」. Advertisements are provided by **Google AdMob**. Google may collect device identifiers, IP address, approximate location, device and usage data, and information about the ads that are shown or tapped, to provide, measure, and personalise ads, and to detect fraud. How long this data is kept and how it is used is described in [Google’s Privacy Policy](https://policies.google.com/privacy) and [Google’s advertising information](https://policies.google.com/technologies/ads).
+### Advertising (Unity Ads)
+If you have not purchased “Remove Ads”, the app shows a bottom banner advertisement. Advertisements are provided by **Unity Ads** (Unity Technologies). Unity may collect device identifiers (the advertising identifier only if you allow tracking), an SDK-assigned user ID, IP-based approximate (country-level) location, device information such as model, language, screen size and connection type, usage and ad-interaction data, purchase tendencies and SDK performance data, to provide, measure and personalise ads, and to detect fraud. How long this data is kept and how it is used is described in [Unity’s Privacy Policy](https://unity.com/legal/privacy-policy) and [Unity Ads privacy information](https://unity.com/legal/game-player-and-app-user-privacy-policy).
 
 If you purchase Remove Ads, advertising SDKs should not be used to show ads in the app.
 
 ### App Tracking Transparency
 On iOS we will show Apple’s App Tracking Transparency (ATT) prompt before using data for cross-app tracking, if required. You can also change this later in iOS Settings → Privacy & Security → Tracking. If you decline, you may still see ads, but they should be less personalised.
 
-### Consent (Google UMP)
-Where required (for example, under privacy rules that call for consent to certain advertising uses), the app will show Google’s User Messaging Platform (UMP) consent form so you can accept or manage advertising consent. You can change your mind later through the consent form or your device settings, as applicable.
 
 ### In-app purchases
 The optional “Remove Ads” product is a one-time in-app purchase processed by **Apple**. We do not receive your credit card or Apple ID password. Apple’s handling of payment information is covered by [Apple’s Privacy Policy](https://www.apple.com/privacy/). Purchase status (whether ads have been removed) is stored on your device and can be restored with the “Restore Purchases” button via StoreKit.
@@ -62,16 +60,14 @@ Questions about this policy: `enquiry@vcm-inter.com`.
 ### 只儲喺你部裝置嘅資料
 玩家名稱、分數、場次紀錄同設定（例如地區介面、動畫開關）**只儲喺你部手機**，唔會上傳到我哋度。你刪除 app 之後，呢啲資料會一齊被刪除，除非你自己嘅 iOS 備份（例如 iCloud 裝置備份）保留咗。我哋冇為呢啲資料另外做 iCloud 同步。
 
-### 廣告（Google AdMob）
-如果你未購買「移除廣告」，app 會顯示橫額廣告；每完成 5 局，喺你撳「入今局」嗰下可能會顯示一則可略過嘅插頁廣告。廣告由 **Google AdMob** 提供。Google 可能會收集裝置識別碼、IP 地址、大概位置、裝置同使用資料，以及廣告曝光或點擊資料，用嚟提供、衡量同個人化廣告，以及防止欺詐。資料保留同用途請參閱 [Google 私隱政策](https://policies.google.com/privacy) 同 [Google 廣告資訊](https://policies.google.com/technologies/ads)。
+### 廣告（Unity Ads）
+如果你未購買「移除廣告」，app 會喺畫面底部顯示橫額廣告。廣告由 **Unity Ads**（Unity Technologies）提供。Unity 可能會收集裝置識別碼（廣告識別碼只會喺你允許追蹤時先收集）、SDK 指派嘅用戶 ID、按 IP 推算嘅大概位置（國家層面）、裝置資料（例如型號、語言、螢幕大小、網絡類型）、使用同廣告互動資料、購買傾向，以及 SDK 效能資料，用嚟提供、衡量同個人化廣告，以及防止欺詐。資料保留同用途請參閱 [Unity 私隱政策](https://unity.com/legal/privacy-policy) 同 [Unity Ads 私隱資訊](https://unity.com/legal/game-player-and-app-user-privacy-policy)。
 
 如果你已經購買「移除廣告」，app 就唔應該再經廣告 SDK 顯示廣告。
 
 ### App Tracking Transparency
 如有需要，喺用資料做跨 app 追蹤之前，我哋會顯示 Apple 嘅 App Tracking Transparency（ATT）提示。你亦可以之後喺 iOS「設定 → 私隱與安全性 → 追蹤」更改。如果你拒絕，仍然可能見到廣告，但個人化程度應該會較低。
 
-### 同意聲明（Google UMP）
-喺法例要求取得同意嘅地區，app 會顯示 Google User Messaging Platform（UMP）表格，等你可以接受或者管理廣告相關同意。之後你可以再透過同意表格或者裝置設定更改（視情況而定）。
 
 ### 應用程式內購買
 可選嘅「移除廣告」係一次性內購，由 **Apple** 處理付款。我哋唔會收到你嘅信用卡資料或者 Apple ID 密碼。Apple 點樣處理付款資料，請參閱 [Apple 私隱政策](https://www.apple.com/privacy/)。是否已移除廣告嘅狀態會儲喺你部裝置，你可以用「恢復購買」掣經 StoreKit 還原。

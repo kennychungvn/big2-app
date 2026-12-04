@@ -93,16 +93,115 @@ final class FormattingAndDraftTests: XCTestCase {
         XCTAssertEqual(theme.background.hexString, "#1E2128")
         XCTAssertEqual(theme.card.hexString, "#2A2E37")
         XCTAssertEqual(theme.primary.hexString, "#F5C542")
-        XCTAssertEqual(theme.playerColors.map(\.hexString), ["#4A8CFF", "#FF5A5A", "#3CCF7A", "#FFA53C"])
-        XCTAssertEqual(theme.cardCornerRadius, 16)
-        XCTAssertEqual(theme.keyCornerRadius, 14)
-        XCTAssertEqual(theme.chineseName, "街坊")
         XCTAssertEqual(theme.keyColor(forMultiplier: 1), theme.keyBackground)
         XCTAssertEqual(theme.keyColor(forMultiplier: 2).hexString, "#F5C542")
         XCTAssertEqual(theme.keyColor(forMultiplier: 3).hexString, "#E38B2C")
         XCTAssertEqual(theme.keyColor(forMultiplier: 4).hexString, "#C8372D")
-        XCTAssertEqual(theme.keyTextColor(forMultiplier: 2), theme.primaryText)
-        XCTAssertEqual(theme.keyTextColor(forMultiplier: 4), theme.text)
+        XCTAssertEqual(theme.keyTextColor(forMultiplier: 4).hexString, "#FFFFFF")
+    }
+
+    func testDualSkinTokensMatchHandoff() {
+        // Two fixed looks (Kenny, 2026-11-20): 經典 always dark, Ledger always light.
+        let classic = Theme.make(skin: .classic)
+        XCTAssertTrue(classic.isDark)
+        XCTAssertEqual(classic.background.hexString, "#1E2128")
+        XCTAssertEqual(classic.card.hexString, "#2A2E37")
+        XCTAssertEqual(classic.primary.hexString, "#F5C542")
+        XCTAssertEqual(classic.primaryText.hexString, "#1E2128")
+        XCTAssertEqual(classic.keyColor(forMultiplier: 2).hexString, "#F5C542")
+        XCTAssertEqual(classic.keyColor(forMultiplier: 3).hexString, "#E38B2C")
+        XCTAssertEqual(classic.keyColor(forMultiplier: 4).hexString, "#C8372D")
+        XCTAssertEqual(classic.cardCornerRadius, 16)
+        XCTAssertEqual(classic.buttonCornerRadius, 18)
+        XCTAssertEqual(classic.keyCornerRadius, 12)
+        XCTAssertEqual(classic.cardBorderWidth, 0)
+        XCTAssertFalse(classic.monoNumbers)
+        XCTAssertFalse(classic.suitOutline)
+        XCTAssertEqual(classic.suitBlack.hexString, "#3A3F4B")
+        XCTAssertEqual(classic.emptyFanFill.hexString, "#323745")
+        XCTAssertEqual(classic.emptyFanStrokeOuter, 3.4)
+        XCTAssertEqual(classic.emptyFanStrokeInner, 4.0)
+        XCTAssertEqual(classic.springResponse, 0.30)
+        XCTAssertEqual(classic.springDamping, 0.75)
+
+        let ledger = Theme.make(skin: .ledger)
+        XCTAssertFalse(ledger.isDark)
+        XCTAssertEqual(ledger.background.hexString, "#FFFFFF")
+        XCTAssertEqual(ledger.primary.hexString, "#2F5BFF")
+        XCTAssertEqual(ledger.primaryText.hexString, "#FFFFFF")
+        XCTAssertEqual(ledger.keyColor(forMultiplier: 2).hexString, "#2F5BFF")
+        XCTAssertEqual(ledger.keyColor(forMultiplier: 4).hexString, "#C9363B")
+        XCTAssertEqual(ledger.cardCornerRadius, 10)
+        XCTAssertEqual(ledger.keyCornerRadius, 8)
+        XCTAssertEqual(ledger.cardBorderWidth, 1)
+        XCTAssertTrue(ledger.monoNumbers)
+        XCTAssertTrue(ledger.squareMarker)
+        XCTAssertTrue(ledger.suitOutline)
+        XCTAssertEqual(ledger.suitRed.hexString, "#AFC0F7")
+        XCTAssertEqual(ledger.emptyFanFill.hexString, "#FFFFFF")
+        XCTAssertEqual(ledger.emptyFanStrokeOuter, 4.2)
+        XCTAssertEqual(ledger.emptyFanStrokeInner, 4.8)
+        XCTAssertEqual(ledger.springResponse, 0.25)
+        XCTAssertEqual(ledger.springDamping, 1.0)
+
+        XCTAssertEqual(SkinID.ledger.alternateIconName, "AppIcon-Ledger")
+        XCTAssertNil(SkinID.classic.alternateIconName)
+        XCTAssertEqual(SkinID.fromAlternateIconName("AppIcon-Ledger"), .ledger)
+        XCTAssertEqual(SkinID.fromAlternateIconName(nil), .classic)
+        XCTAssertEqual(SkinID.classic.displayName, "經典")
+        XCTAssertEqual(SkinID.ledger.displayName, "Ledger")
+        XCTAssertEqual(SkinID.classic.iconPreviewName, "IconPreview-Classic")
+        XCTAssertEqual(SkinID.ledger.iconPreviewName, "IconPreview-Ledger")
+    }
+
+    func testLedgerHiSoftMatchesTokens() {
+        let ledger = Theme.make(skin: .ledger)
+        let classic = Theme.make(skin: .classic)
+        XCTAssertEqual(ledger.hiSoft, AppCore.RGBColor(hex: 0xE6ECFF))
+        XCTAssertEqual(classic.hiSoft, AppCore.RGBColor(hex: 0x4A3F1E))
+        XCTAssertEqual(ledger.hi.hexString, "#2F5BFF")
+        XCTAssertEqual(ledger.chipHiInk.hexString, "#2A52E8")
+        XCTAssertEqual(classic.chipHiInk, classic.hi)
+    }
+
+    /// WCAG AA (4.5:1) for text on every button / key fill in both looks.
+    func testButtonTextContrastMeetsWCAGAA() {
+        func luminance(_ c: AppCore.RGBColor) -> Double {
+            func lin(_ v: Double) -> Double { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * lin(c.red) + 0.7152 * lin(c.green) + 0.0722 * lin(c.blue)
+        }
+        func ratio(_ a: AppCore.RGBColor, _ b: AppCore.RGBColor) -> Double {
+            let la = luminance(a), lb = luminance(b)
+            return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+        }
+        for skin in SkinID.allCases {
+            let t = Theme.make(skin: skin)
+            let pairs: [(String, AppCore.RGBColor, AppCore.RGBColor)] = [
+                ("primary", t.primaryText, t.primary),
+                ("disabled", t.secondaryText, t.surface2),
+                ("secondary", t.text, t.surface2),
+                ("key ×1", t.keyTextColor(forMultiplier: 1), t.keyColor(forMultiplier: 1)),
+                ("key ×2", t.keyTextColor(forMultiplier: 2), t.keyColor(forMultiplier: 2)),
+                ("key ×3", t.keyTextColor(forMultiplier: 3), t.keyColor(forMultiplier: 3)),
+                ("key ×4", t.keyTextColor(forMultiplier: 4), t.keyColor(forMultiplier: 4)),
+                ("badge ×2", AppCore.RGBColor(hex: 0xFFFFFF), t.badgeColor(forMultiplier: 2)),
+                ("badge ×3", AppCore.RGBColor(hex: 0xFFFFFF), t.badgeColor(forMultiplier: 3)),
+                ("badge ×4", AppCore.RGBColor(hex: 0xFFFFFF), t.badgeColor(forMultiplier: 4)),
+                ("destructive fill", AppCore.RGBColor(hex: 0xFFFFFF), t.destructiveFill),
+                ("destructive text", t.negative, t.card),
+                ("link", t.accentLink, t.background),
+                ("×2 chip", t.chipHiInk, t.hiSoft),
+                // 15pt bold 贏家 badges still use brand `hi` on hiSoft.
+                ("winner hi", t.hi, t.hiSoft),
+            ]
+            for (name, fg, bg) in pairs {
+                // Ledger brand hi on hiSoft is ~4.38:1, under 4.5 for 13pt text
+                // but OK for large-text 贏家 badges (3:1). Chip labels use
+                // chipHiInk (#2A52E8, 5.13:1) and must meet 4.5 in both skins.
+                let minimum = (skin == .ledger && name == "winner hi") ? 3.0 : 4.5
+                XCTAssertGreaterThanOrEqual(ratio(fg, bg), minimum, "\(skin) \(name)")
+            }
+        }
     }
 
     @MainActor
@@ -113,13 +212,9 @@ final class FormattingAndDraftTests: XCTestCase {
         XCTAssertTrue(purchased)
         XCTAssertTrue(store.adsRemoved)
 
-        let ads = MockAdManager(isInterstitialReady: true)
-        let shown = await ads.showInterstitialIfReady()
-        XCTAssertTrue(shown)
-        XCTAssertEqual(ads.showCount, 1)
+        let ads = MockAdManager()
+        XCTAssertFalse(ads.adsRemoved)
         ads.adsRemoved = true
-        ads.isInterstitialReady = true
-        let skipped = await ads.showInterstitialIfReady()
-        XCTAssertFalse(skipped)
+        XCTAssertTrue(ads.adsRemoved)
     }
 }
